@@ -12,7 +12,7 @@ import { logSystemEvent } from '@/lib/audit';
 const productSchema = z.object({ nameEn: z.string().trim().min(1).max(180), nameMm: z.string().trim().min(1).max(180), categoryId: z.string().uuid(), defaultCost: z.coerce.number().nonnegative().finite(), defaultSellPrice: z.coerce.number().nonnegative().finite(), isActive: z.boolean(), isSet: z.boolean(), splitTopProductId: z.string().uuid().nullable(), splitPantProductId: z.string().uuid().nullable() });
 const colorSchema = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,4}$/), nameEn: z.string().trim().min(1).max(80), nameMm: z.string().trim().min(1).max(80), hexCode: z.string().trim().regex(/^#[0-9A-F]{6}$/i).nullable() });
 const variantSchema = z.object({ productId: z.string().uuid(), colorIds: z.array(z.string().uuid()).min(1), sizes: z.array(z.string().trim().toUpperCase().regex(/^[A-Z0-9]+$/)).min(1) });
-const adjustmentSchema = z.object({ variantId: z.string().uuid(), movementType: z.enum(['RESTOCK', 'ADJUSTMENT', 'DAMAGED']), qtyChange: z.coerce.number().int().refine((value) => value !== 0), unitCost: z.coerce.number().nonnegative().finite().nullable(), note: z.string().trim().max(500) });
+const adjustmentSchema = z.object({ variantId: z.string().uuid(), movementType: z.enum(['RESTOCK', 'ADJUSTMENT', 'DAMAGED']), qtyChange: z.coerce.number().int().nonnegative(), unitCost: z.coerce.number().nonnegative().finite().nullable(), note: z.string().trim().max(500) });
 function fail(message: string): never { throw new Error(message); }
 function paths(): void { revalidatePath('/en/stock'); revalidatePath('/mm/stock'); }
 
@@ -24,6 +24,66 @@ export async function createColor(input: z.input<typeof colorSchema>): Promise<v
 
 export async function generateVariants(input: z.input<typeof variantSchema>): Promise<number> { const user = await requireOwner(); assertOwner(user); const data = variantSchema.parse(input); const created = await prisma.$transaction(async (tx) => { const product = await tx.product.findUnique({ where: { id: data.productId }, include: { category: true } }); if (!product) fail('Product not found'); let count = 0; const codes: string[] = []; for (const colorId of data.colorIds) { const color = await tx.color.findUnique({ where: { id: colorId } }); if (!color) fail('Color not found'); for (const size of data.sizes) { const itemCode = generateItemCode({ categoryCode: product.category.code as Parameters<typeof generateItemCode>[0]['categoryCode'], sequence: product.seqNumber, colorCode: color.code, size }); const existing = await tx.productVariant.findUnique({ where: { itemCode } }); if (existing) continue; const variant = await tx.productVariant.create({ data: { productId: product.id, colorId, size, itemCode } }); await tx.branchStock.create({ data: { branchId: user.branchId, variantId: variant.id } }); codes.push(itemCode); count += 1; } } await logSystemEvent(tx, { branchId: user.branchId, actorUserId: user.id, actorName: user.fullName, actorRole: user.role, action: 'VARIANTS_GENERATED', entityType: 'VARIANT', entityId: product.id, summary: `Generated ${count} variants for ${product.nameEn}`, metadata: { itemCodes: codes } }); return count; }); paths(); return created; }
 
-export async function adjustStock(input: z.input<typeof adjustmentSchema>): Promise<void> { const user = await requireOwner(); assertOwner(user); const parsed = adjustmentSchema.parse(input); if (parsed.movementType === 'RESTOCK' && parsed.qtyChange <= 0) fail('Restock quantity must be positive'); if (parsed.movementType === 'RESTOCK' && parsed.qtyChange > 0 && parsed.unitCost === null) fail('Unit cost is required for restock'); const data = { ...parsed, qtyChange: parsed.movementType === 'DAMAGED' ? -Math.abs(parsed.qtyChange) : parsed.qtyChange }; await prisma.$transaction(async (tx) => { const stock = await tx.branchStock.findUnique({ where: { branchId_variantId: { branchId: user.branchId, variantId: data.variantId } }, include: { variant: true } }); if (!stock) fail('Stock record not found'); const unitCost = data.unitCost === null ? stock.avgUnitCost : new Prisma.Decimal(data.unitCost); const nextPcs = stock.currentPcs + data.qtyChange; if (nextPcs < 0) fail('Stock cannot become negative'); const nextAvg = data.qtyChange > 0 ? weightedAverageCost(stock.currentPcs, stock.avgUnitCost, data.qtyChange, unitCost) : stock.avgUnitCost; await tx.branchStock.update({ where: { id: stock.id }, data: { currentPcs: nextPcs, avgUnitCost: nextAvg } }); await tx.stockMovement.create({ data: { branchId: user.branchId, variantId: data.variantId, movementType: data.movementType, qtyChange: data.qtyChange, unitCost, referenceType: 'MANUAL_STOCK', note: data.note || null, createdById: user.id } }); await logSystemEvent(tx, { branchId: user.branchId, actorUserId: user.id, actorName: user.fullName, actorRole: user.role, action: 'STOCK_ADJUSTED', entityType: 'STOCK', entityId: data.variantId, summary: `Adjusted ${stock.variant.itemCode} by ${data.qtyChange} pcs`, metadata: { movementType: data.movementType, qtyChange: data.qtyChange, note: data.note } }); }); paths(); }
+export async function adjustStock(input: z.input<typeof adjustmentSchema>): Promise<void> {
+  const user = await requireOwner();
+  assertOwner(user);
+  const parsed = adjustmentSchema.parse(input);
+  if (parsed.movementType === 'RESTOCK' && parsed.qtyChange <= 0) fail('Restock quantity must be positive');
+  if (parsed.movementType === 'DAMAGED' && parsed.qtyChange <= 0) fail('Damaged quantity must be positive');
+  if (parsed.movementType === 'RESTOCK' && parsed.unitCost === null) fail('Unit cost is required for restock');
+
+  await prisma.$transaction(async (tx) => {
+    const stock = await tx.branchStock.findUnique({
+      where: { branchId_variantId: { branchId: user.branchId, variantId: parsed.variantId } },
+      include: { variant: true },
+    });
+    if (!stock) fail('Stock record not found');
+
+    const delta = parsed.movementType === 'ADJUSTMENT'
+      ? parsed.qtyChange - stock.currentPcs
+      : parsed.movementType === 'DAMAGED'
+        ? -Math.abs(parsed.qtyChange)
+        : parsed.qtyChange;
+
+    if (delta === 0) fail('Quantity is unchanged');
+
+    const nextPcs = stock.currentPcs + delta;
+    if (nextPcs < 0) fail('Stock cannot become negative');
+
+    const unitCost = parsed.unitCost === null ? stock.avgUnitCost : new Prisma.Decimal(parsed.unitCost);
+    const nextAvg = parsed.movementType === 'RESTOCK'
+      ? weightedAverageCost(stock.currentPcs, stock.avgUnitCost, delta, unitCost)
+      : stock.avgUnitCost;
+
+    await tx.branchStock.update({
+      where: { id: stock.id },
+      data: { currentPcs: nextPcs, avgUnitCost: nextAvg },
+    });
+    await tx.stockMovement.create({
+      data: {
+        branchId: user.branchId,
+        variantId: parsed.variantId,
+        movementType: parsed.movementType,
+        qtyChange: delta,
+        unitCost,
+        referenceType: 'MANUAL_STOCK',
+        note: parsed.note || null,
+        createdById: user.id,
+      },
+    });
+    await logSystemEvent(tx, {
+      branchId: user.branchId,
+      actorUserId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'STOCK_ADJUSTED',
+      entityType: 'STOCK',
+      entityId: parsed.variantId,
+      summary: `Adjusted ${stock.variant.itemCode} by ${delta} pcs (now ${nextPcs})`,
+      metadata: { movementType: parsed.movementType, previousPcs: stock.currentPcs, nextPcs, note: parsed.note },
+    });
+  });
+  paths();
+}
 
 export async function getMovements(variantId: string): Promise<Array<{ id: string; movementType: string; qtyChange: number; unitCost?: string; note: string | null; createdAt: string }>> { const user = await requireUser(); const id = z.string().uuid().parse(variantId); const rows = await prisma.stockMovement.findMany({ where: { branchId: user.branchId, variantId: id }, orderBy: { createdAt: 'desc' } }); return rows.map((row) => ({ id: row.id, movementType: row.movementType, qtyChange: row.qtyChange, ...(user.role === 'OWNER' ? { unitCost: row.unitCost.toString() } : {}), note: row.note, createdAt: row.createdAt.toISOString() })); }

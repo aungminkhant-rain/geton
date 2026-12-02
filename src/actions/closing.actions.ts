@@ -1,0 +1,239 @@
+'use server';
+
+import { z } from 'zod';
+import { PeriodStatus, PeriodType, Prisma } from '@prisma/client';
+import { revalidatePath } from 'next/cache';
+import { assertOwner, requireOwner } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { logSystemEvent } from '@/lib/audit';
+import {
+  calculateClosingSummary,
+  periodBounds,
+  yearBounds,
+  zero,
+} from '@/lib/closing';
+
+const monthSchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2200),
+  month: z.coerce.number().int().min(1).max(12),
+});
+
+const yearSchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2200),
+});
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+function revalidateClosingViews(): void {
+  for (const locale of ['en', 'mm'] as const) {
+    revalidatePath(`/${locale}/owner/closing`);
+    revalidatePath(`/${locale}/owner/dashboard`);
+    revalidatePath(`/${locale}/owner/logs`);
+  }
+}
+
+export async function closeMonthlyPeriod(
+  input: z.input<typeof monthSchema>,
+): Promise<void> {
+  const user = await requireOwner();
+  assertOwner(user);
+
+  const data = monthSchema.parse(input);
+  const { start, end } = periodBounds(data.year, data.month);
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.accountingPeriod.findFirst({
+      where: {
+        branchId: user.branchId,
+        periodType: PeriodType.MONTHLY,
+        startDate: start,
+        endDate: end,
+        status: PeriodStatus.LOCKED,
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      throw new Error('This month is already locked.');
+    }
+
+    const summary = await calculateClosingSummary(tx, user.branchId, start, end);
+
+    const period = await tx.accountingPeriod.create({
+      data: {
+        branchId: user.branchId,
+        periodType: PeriodType.MONTHLY,
+        startDate: start,
+        endDate: end,
+        status: PeriodStatus.LOCKED,
+        openingStockValue: summary.openingStock,
+        closingStockValue: summary.closingStock,
+        totalSales: summary.netSales,
+        totalCogs: summary.cogs,
+        grossProfit: summary.grossProfit,
+        totalExpenses: summary.expenses,
+        netProfit: summary.netProfit,
+        endingKbzBalance: summary.kbz,
+        endingAyaBalance: summary.aya,
+        endingCashBalance: summary.cash,
+        closedById: user.id,
+        closedAt: new Date(),
+      },
+    });
+
+    await logSystemEvent(tx, {
+      branchId: user.branchId,
+      actorUserId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'MONTHLY_PERIOD_CLOSED',
+      entityType: 'ACCOUNTING_PERIOD',
+      entityId: period.id,
+      summary: `Closed ${data.year}-${String(data.month).padStart(2, '0')} monthly period`,
+      metadata: {
+        periodType: 'MONTHLY',
+        year: data.year,
+        month: data.month,
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+        grossSales: summary.grossSales.toString(),
+        refunds: summary.refunds.toString(),
+        netSales: summary.netSales.toString(),
+        cogs: summary.cogs.toString(),
+        grossProfit: summary.grossProfit.toString(),
+        expenses: summary.expenses.toString(),
+        netProfit: summary.netProfit.toString(),
+        endingKbzBalance: summary.kbz.toString(),
+        endingAyaBalance: summary.aya.toString(),
+        endingCashBalance: summary.cash.toString(),
+      },
+    });
+  });
+
+  revalidateClosingViews();
+}
+
+export async function closeAnnualPeriod(
+  input: z.input<typeof yearSchema>,
+): Promise<void> {
+  const user = await requireOwner();
+  assertOwner(user);
+
+  const data = yearSchema.parse(input);
+  const { start, end } = yearBounds(data.year);
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.accountingPeriod.findFirst({
+      where: {
+        branchId: user.branchId,
+        periodType: PeriodType.ANNUAL,
+        startDate: start,
+        endDate: end,
+        status: PeriodStatus.LOCKED,
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      throw new Error('This year is already locked.');
+    }
+
+    const months = await tx.accountingPeriod.findMany({
+      where: {
+        branchId: user.branchId,
+        periodType: PeriodType.MONTHLY,
+        status: PeriodStatus.LOCKED,
+        startDate: { gte: start },
+        endDate: { lte: end },
+      },
+      orderBy: { startDate: 'asc' },
+    });
+
+    const lockedMonths = new Set(months.map((row) => row.startDate.getUTCMonth() + 1));
+    const unlockedMonths = MONTH_NAMES.filter((_, index) => !lockedMonths.has(index + 1));
+
+    if (months.length !== 12 || unlockedMonths.length > 0) {
+      throw new Error(
+        `All 12 monthly periods must be locked before annual closing. Unlocked: ${
+          unlockedMonths.length > 0 ? unlockedMonths.join(', ') : 'unknown'
+        }.`,
+      );
+    }
+
+    const sum = (
+      key:
+        | 'totalSales'
+        | 'totalCogs'
+        | 'grossProfit'
+        | 'totalExpenses'
+        | 'netProfit',
+    ): Prisma.Decimal =>
+      months.reduce((total, row) => total.add(row[key]), zero());
+
+    const first = months[0];
+    const last = months[months.length - 1];
+
+    const period = await tx.accountingPeriod.create({
+      data: {
+        branchId: user.branchId,
+        periodType: PeriodType.ANNUAL,
+        startDate: start,
+        endDate: end,
+        status: PeriodStatus.LOCKED,
+        openingStockValue: first.openingStockValue,
+        closingStockValue: last.closingStockValue,
+        totalSales: sum('totalSales'),
+        totalCogs: sum('totalCogs'),
+        grossProfit: sum('grossProfit'),
+        totalExpenses: sum('totalExpenses'),
+        netProfit: sum('netProfit'),
+        endingKbzBalance: last.endingKbzBalance,
+        endingAyaBalance: last.endingAyaBalance,
+        endingCashBalance: last.endingCashBalance,
+        closedById: user.id,
+        closedAt: new Date(),
+      },
+    });
+
+    await logSystemEvent(tx, {
+      branchId: user.branchId,
+      actorUserId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: 'ANNUAL_PERIOD_CLOSED',
+      entityType: 'ACCOUNTING_PERIOD',
+      entityId: period.id,
+      summary: `Closed ${data.year} annual period`,
+      metadata: {
+        periodType: 'ANNUAL',
+        year: data.year,
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+        monthsLocked: 12,
+        netSales: sum('totalSales').toString(),
+        cogs: sum('totalCogs').toString(),
+        grossProfit: sum('grossProfit').toString(),
+        expenses: sum('totalExpenses').toString(),
+        netProfit: sum('netProfit').toString(),
+        endingKbzBalance: last.endingKbzBalance.toString(),
+        endingAyaBalance: last.endingAyaBalance.toString(),
+        endingCashBalance: last.endingCashBalance.toString(),
+      },
+    });
+  });
+
+  revalidateClosingViews();
+}

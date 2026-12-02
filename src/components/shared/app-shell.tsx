@@ -114,7 +114,7 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
             ? 'Staff'
             : 'ဝန်ထမ်း'}
       </p>
-      <form action={logoutAction}>
+      <form action={logoutAction} className="lg:hidden">
         <button className="mt-3 flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-sm text-steel hover:bg-surface-hover">
           <LogOut size={16} />
           {locale === 'en' ? 'Log out' : 'ထွက်မည်'}
@@ -172,6 +172,17 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
             >
               {user.role === 'OWNER' ? 'Owner' : 'Staff'}
             </span>
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                title={locale === 'en' ? 'Log out' : 'ထွက်မည်'}
+                aria-label={locale === 'en' ? 'Log out' : 'ထွက်မည်'}
+                className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-hairline-strong px-3 text-sm font-medium text-charcoal hover:bg-surface"
+              >
+                <LogOut size={16} />
+                <span className="hidden sm:inline">{locale === 'en' ? 'Log out' : 'ထွက်မည်'}</span>
+              </button>
+            </form>
           </div>
         </header>
 

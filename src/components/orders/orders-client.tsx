@@ -17,6 +17,7 @@ import {
   updateDeliveryStatus,
 } from '@/actions/sales.actions';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
+import { NumberInput } from '@/components/shared/number-input';
 import type { OrderDto, OrdersData } from '@/lib/orders-data';
 
 type Props = { data: OrdersData; locale: 'en' | 'mm' };
@@ -674,12 +675,10 @@ export default function OrdersClient({ data, locale }: Props) {
               <div className="mt-5 rounded-lg border border-hairline bg-surface-soft p-4">
                 <h3 className="font-medium">{t.payment}</h3>
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
+                  <NumberInput
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                    type="number"
                     min="1"
-                    inputMode="decimal"
                     className="h-11 min-w-0 rounded-md border border-hairline-strong bg-canvas px-3 text-sm tabular-nums"
                     placeholder={t.amount}
                   />

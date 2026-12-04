@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { closeAnnualPeriod, closeMonthlyPeriod } from '@/actions/closing.actions';
+import { NumberInput } from '@/components/shared/number-input';
 import type { ClosingData, ClosingPeriodRow } from '@/lib/closing-data';
 import { t, type Locale } from '@/lib/dictionary';
 
@@ -409,7 +410,7 @@ export default function ClosingClient({ data, locale }: Props) {
                     <span className="text-right text-sm font-semibold tabular-nums text-ink">
                       {formatMoney(row.system)}
                     </span>
-                    <input
+                    <NumberInput
                       value={actualValue}
                       onChange={(event) =>
                         setActual((current) => ({
@@ -417,8 +418,6 @@ export default function ClosingClient({ data, locale }: Props) {
                           [row.account]: event.target.value,
                         }))
                       }
-                      inputMode="decimal"
-                      type="number"
                       min="0"
                       step="0.01"
                       placeholder={t(locale, 'closing', 'actualPlaceholder')}

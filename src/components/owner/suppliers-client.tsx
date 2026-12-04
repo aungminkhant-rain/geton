@@ -9,10 +9,11 @@ import {
   recordSupplierPayment,
   updateSupplier,
 } from '@/actions/supplier.actions';
+import { NumberInput } from '@/components/shared/number-input';
 import type { SupplierData } from '@/lib/supplier-data';
 
 type Props = { data: SupplierData; locale: 'en' | 'mm' };
-type Line = { variantId: string; pcs: number; unitCost: number };
+type Line = { variantId: string; pcs: string; unitCost: string };
 
 const copy = {
   en: {
@@ -157,7 +158,10 @@ export default function SuppliersClient({ data, locale }: Props) {
     [data.orders, tab, status, query],
   );
 
-  const total = lines.reduce((sum, line) => sum + line.pcs * line.unitCost, 0);
+  const total = lines.reduce(
+    (sum, line) => sum + Number(line.pcs || 0) * Number(line.unitCost || 0),
+    0,
+  );
 
   const addLine = () => {
     const v = data.variants[0];
@@ -166,8 +170,9 @@ export default function SuppliersClient({ data, locale }: Props) {
         ...rows,
         {
           variantId: v.id,
-          pcs: 1,
-          unitCost: Number(Number(v.avgCost) > 0 ? v.avgCost : v.defaultCost),
+          pcs: '1',
+          unitCost:
+            Number(v.avgCost) > 0 ? v.avgCost : v.defaultCost,
         },
       ]);
     }
@@ -189,7 +194,11 @@ export default function SuppliersClient({ data, locale }: Props) {
     const action = createPurchaseOrder({
       supplierId: String(fd.get('supplier')),
       poDate: new Date(String(fd.get('date'))),
-      items: lines,
+      items: lines.map((line) => ({
+        variantId: line.variantId,
+        pcs: Number(line.pcs || 0),
+        unitCost: Number(line.unitCost || 0),
+      })),
       initialPayment: Number(fd.get('payment') || 0),
       paymentMethod,
       note: String(fd.get('note') || ''),
@@ -639,9 +648,8 @@ export default function SuppliersClient({ data, locale }: Props) {
                   defaultValue={todayLocalIso()}
                   className="h-11 w-full rounded-md border border-hairline-strong px-3"
                 />
-                <input
+                <NumberInput
                   name="amount"
-                  type="number"
                   min="1"
                   step="any"
                   max={selected?.balanceDue}
@@ -720,11 +728,9 @@ export default function SuppliersClient({ data, locale }: Props) {
                                     ...r,
                                     variantId: e.target.value,
                                     unitCost: nextVariant
-                                      ? Number(
-                                          Number(nextVariant.avgCost) > 0
-                                            ? nextVariant.avgCost
-                                            : nextVariant.defaultCost,
-                                        )
+                                      ? Number(nextVariant.avgCost) > 0
+                                        ? nextVariant.avgCost
+                                        : nextVariant.defaultCost
                                       : r.unitCost,
                                   }
                                 : r,
@@ -739,33 +745,31 @@ export default function SuppliersClient({ data, locale }: Props) {
                           </option>
                         ))}
                       </select>
-                      <input
+                      <NumberInput
                         value={line.pcs}
                         onChange={(e) =>
                           setLines((rows) =>
                             rows.map((r, i) =>
                               i === index
-                                ? { ...r, pcs: Number(e.target.value) }
+                                ? { ...r, pcs: e.target.value }
                                 : r,
                             ),
                           )
                         }
-                        type="number"
                         min="1"
                         className="h-10 rounded-md border border-hairline-strong px-2 text-sm tabular-nums"
                       />
-                      <input
+                      <NumberInput
                         value={line.unitCost}
                         onChange={(e) =>
                           setLines((rows) =>
                             rows.map((r, i) =>
                               i === index
-                                ? { ...r, unitCost: Number(e.target.value) }
+                                ? { ...r, unitCost: e.target.value }
                                 : r,
                             ),
                           )
                         }
-                        type="number"
                         min="0"
                         step="any"
                         className="h-10 rounded-md border border-hairline-strong px-2 text-sm tabular-nums"
@@ -783,9 +787,8 @@ export default function SuppliersClient({ data, locale }: Props) {
                     </div>
                   ))}
                 </div>
-                <input
+                <NumberInput
                   name="payment"
-                  type="number"
                   min="0"
                   step="any"
                   placeholder={t.initialPayment}

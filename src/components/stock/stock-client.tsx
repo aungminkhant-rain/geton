@@ -28,6 +28,7 @@ import {
   getMovements,
   updateProduct,
 } from '@/actions/stock.actions';
+import { cleanNumericInput } from '@/lib/number-input';
 import type { StockData, StockRow } from '@/lib/stock-data';
 
 type Props = { data: StockData; locale: 'en' | 'mm' };
@@ -226,11 +227,31 @@ function Field({
 
 function Input({
   className = '',
+  onChange,
+  onFocus,
   ...props
 }: React.InputHTMLAttributes<HTMLInputElement>) {
+  const isNumber = props.type === 'number';
   return (
     <input
       {...props}
+      placeholder={props.placeholder ?? (isNumber ? '0' : undefined)}
+      onFocus={(event) => {
+        if (isNumber && event.currentTarget.value === '0') {
+          event.currentTarget.value = '';
+          onChange?.(event as unknown as React.ChangeEvent<HTMLInputElement>);
+        }
+        onFocus?.(event);
+      }}
+      onChange={(event) => {
+        if (isNumber) {
+          const cleaned = cleanNumericInput(event.currentTarget.value);
+          if (cleaned !== event.currentTarget.value) {
+            event.currentTarget.value = cleaned;
+          }
+        }
+        onChange?.(event);
+      }}
       className={`h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
     />
   );

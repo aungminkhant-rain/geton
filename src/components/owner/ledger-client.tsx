@@ -6,6 +6,7 @@ import {
   recordAccountTransfer,
   recordManualLedgerEntry,
 } from '@/actions/owner-finance.actions';
+import { NumberInput } from '@/components/shared/number-input';
 import type { FinanceData } from '@/lib/finance-data';
 
 type Props = { data: FinanceData; locale: 'en' | 'mm' };
@@ -355,9 +356,8 @@ export default function LedgerClient({ data, locale }: Props) {
                 <option value="OUT">{t.out} (OUT)</option>
               </select>
             )}
-            <input
+            <NumberInput
               name="amount"
-              type="number"
               min="1"
               step="any"
               required

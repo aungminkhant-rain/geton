@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { processSaleReturn } from '@/actions/sales.actions';
+import { NumberInput } from '@/components/shared/number-input';
 
 type Sale = {
   id: string;
@@ -198,10 +199,9 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
 
         <label className="mt-3 block text-sm text-steel">
           {t.quantity}
-          <input
+          <NumberInput
             value={qty}
             onChange={(event) => setQty(event.target.value)}
-            type="number"
             min="1"
             max={returnedLine?.pcs}
             className="mt-1 h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm tabular-nums"
@@ -232,19 +232,17 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
               </select>
             </label>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <input
+              <NumberInput
                 value={replacementQty}
                 onChange={(event) => setReplacementQty(event.target.value)}
-                type="number"
                 min="1"
                 max={replacementLine?.currentPcs}
                 className="h-11 rounded-md border border-hairline-strong bg-canvas px-3 text-sm tabular-nums"
                 placeholder={t.replacementQty}
               />
-              <input
+              <NumberInput
                 value={price}
                 onChange={(event) => setPrice(event.target.value)}
-                type="number"
                 min="0"
                 className="h-11 rounded-md border border-hairline-strong bg-canvas px-3 text-sm tabular-nums"
                 placeholder={t.unitPrice}
@@ -277,10 +275,9 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
           <>
             <label className="mt-3 block text-sm text-steel">
               {t.refundAmount}
-              <input
+              <NumberInput
                 value={refund}
                 onChange={(event) => setRefund(event.target.value)}
-                type="number"
                 min="1"
                 max={maxRefundable}
                 className="mt-1 h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm tabular-nums"

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { checkoutSale, splitCoatSet } from '@/actions/sales.actions';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
+import { cleanNumericInput } from '@/lib/number-input';
 import type { PosData, PosSale, PosVariant } from '@/lib/pos-data';
 
 type Props = { data: PosData; locale: 'en' | 'mm' };
@@ -317,10 +318,33 @@ function buildChatText(
   return lines.join('\n');
 }
 
-function Input({ className = '', ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+function Input({
+  className = '',
+  onChange,
+  onFocus,
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement>) {
+  const isNumber = props.type === 'number';
   return (
     <input
       {...props}
+      placeholder={props.placeholder ?? (isNumber ? '0' : undefined)}
+      onFocus={(event) => {
+        if (isNumber && event.currentTarget.value === '0') {
+          event.currentTarget.value = '';
+          onChange?.(event as unknown as React.ChangeEvent<HTMLInputElement>);
+        }
+        onFocus?.(event);
+      }}
+      onChange={(event) => {
+        if (isNumber) {
+          const cleaned = cleanNumericInput(event.currentTarget.value);
+          if (cleaned !== event.currentTarget.value) {
+            event.currentTarget.value = cleaned;
+          }
+        }
+        onChange?.(event);
+      }}
       className={`h-11 min-w-0 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm text-ink outline-none focus:border-accent focus:ring-1 focus:ring-accent ${className}`}
     />
   );

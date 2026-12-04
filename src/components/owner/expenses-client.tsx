@@ -7,6 +7,7 @@ import {
   recordExpense,
   toggleExpenseCategory,
 } from '@/actions/owner-finance.actions';
+import { NumberInput } from '@/components/shared/number-input';
 import type { FinanceData } from '@/lib/finance-data';
 
 type Props = { data: FinanceData; locale: 'en' | 'mm' };
@@ -432,9 +433,8 @@ export default function ExpensesClient({ data, locale }: Props) {
                   <option value="KBZPAY">KBZPay</option>
                   <option value="AYAPAY">AYA Pay</option>
                 </select>
-                <input
+                <NumberInput
                   name="amount"
-                  type="number"
                   min="1"
                   step="any"
                   required

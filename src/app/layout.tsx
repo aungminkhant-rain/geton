@@ -1,18 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Noto_Sans_Myanmar } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import './globals.css';
 
 const inter = Inter({
   subsets: ['latin'],
   variable: '--font-inter',
   display: 'swap',
-});
-
-const myanmar = Noto_Sans_Myanmar({
-  subsets: ['myanmar'],
-  variable: '--font-noto-sans-myanmar',
-  display: 'swap',
-  weight: ['400', '500', '600'],
 });
 
 export const metadata: Metadata = {
@@ -58,9 +51,19 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${myanmar.variable}`}>
-        {children}
-      </body>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;600&display=swap"
+        />
+      </head>
+      <body className={inter.variable}>{children}</body>
     </html>
   );
 }

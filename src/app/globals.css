@@ -29,6 +29,7 @@
   --tint-lavender: #e6e0f5;
   --tint-cream: #f8f5e8;
   --tint-gray: #f0eeec;
+  --font-noto-sans-myanmar: 'Noto Sans Myanmar';
   --font-sans: var(--font-inter), var(--font-noto-sans-myanmar), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }

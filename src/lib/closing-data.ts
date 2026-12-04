@@ -132,7 +132,6 @@ export async function getClosingData(year: number, month: number): Promise<Closi
 
   const monthRange = periodBounds(year, month);
   const yearRange = yearBounds(year);
-  const now = new Date();
 
   const [summary, annualLive, periods] = await Promise.all([
     calculateClosingSummary(
@@ -225,20 +224,9 @@ export async function getClosingData(year: number, month: number): Promise<Closi
       closedAt: row.closedAt?.toISOString() ?? null,
     }));
 
-  const currentMonthLocked = periods.some(
-    (row) =>
-      row.periodType === PeriodType.MONTHLY &&
-      row.status === PeriodStatus.LOCKED &&
-      row.startDate.getUTCFullYear() === now.getUTCFullYear() &&
-      row.startDate.getUTCMonth() === now.getUTCMonth(),
-  );
+  const currentMonthLocked = lockedMonthlyByMonth.has(month);
 
-  const currentYearLocked = periods.some(
-    (row) =>
-      row.periodType === PeriodType.ANNUAL &&
-      row.status === PeriodStatus.LOCKED &&
-      row.startDate.getUTCFullYear() === now.getUTCFullYear(),
-  );
+  const currentYearLocked = Boolean(annualLockedRow);
 
   const unlockedMonths = months
     .filter((row) => row.status !== 'LOCKED')

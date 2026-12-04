@@ -1,5 +1,6 @@
 import { assertOwner, requireOwner } from '@/lib/auth';
 import { getClosingData } from '@/lib/closing-data';
+import { getStoreTodayUtc } from '@/lib/ledger';
 import ClosingClient from '@/components/owner/closing-client';
 
 export const dynamic = 'force-dynamic';
@@ -29,14 +30,14 @@ export default async function Page({
 
   const { locale } = await params;
   const query = await searchParams;
-  const now = new Date();
+  const today = getStoreTodayUtc();
   const year = boundedInteger(
     query.year,
     2000,
     2200,
-    now.getUTCFullYear(),
+    today.getUTCFullYear(),
   );
-  const month = boundedInteger(query.month, 1, 12, now.getUTCMonth() + 1);
+  const month = boundedInteger(query.month, 1, 12, today.getUTCMonth() + 1);
 
   const data = await getClosingData(year, month);
   return (

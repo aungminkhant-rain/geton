@@ -72,7 +72,10 @@ export async function getPosData(): Promise<PosData> {
   const user = await requireUser();
   const [stocks, categories, colors, sales] = await Promise.all([
     prisma.branchStock.findMany({
-      where: { branchId: user.branchId },
+      where: {
+        branchId: user.branchId,
+        variant: { isActive: true, product: { isActive: true } },
+      },
       include: {
         variant: {
           include: { color: true, product: { include: { category: true } } },

@@ -2,9 +2,11 @@ import 'server-only';
 import {
   DeliveryStatus,
   LedgerSource,
+  MovementType,
   PeriodStatus,
   PeriodType,
   Prisma,
+  ReturnType,
   type PrismaClient,
 } from '@prisma/client';
 import { stockValuation } from '@/lib/accounting';
@@ -80,11 +82,15 @@ export function parseReturnedItems(row: {
 
 export type FinancialSale = {
   grandTotal: Prisma.Decimal;
+  deliveryFee?: Prisma.Decimal;
   items: Array<{ variantId: string; costSnapshot: Prisma.Decimal; pcs: number }>;
 };
 
 export type FinancialReturn = {
+  returnType?: ReturnType;
+  priceDifference?: Prisma.Decimal;
   refundAmount: Prisma.Decimal;
+  replacementCost?: Prisma.Decimal;
   returnItems: Prisma.JsonValue | null;
   returnedVariantId: string;
   returnedPcs: number;
@@ -107,16 +113,22 @@ export type FinancialTotals = {
 
 /**
  * Reusable Decimal-safe profit calculation shared by period closing and
- * reports. Returns reverse the cost of the exact items returned so profit is
- * not understated; net COGS may legitimately become negative when a return
- * reverses cost from an earlier period.
+ * reports.
+ * - Excludes pass-through delivery fees from merchandise revenue so courier
+ *   fees do not inflate product profit (consistent with `Sale.netProfit`).
+ * - Reverses returned-item COGS on refunds/exchanges and accounts for
+ *   exchange top-ups and replacement COGS.
+ * - Operating expenses exclude Owner Drawings (`isOwnerDrawing = true`).
  */
 export function financialTotals(
   sales: readonly FinancialSale[],
   returns: readonly FinancialReturn[],
   expenses: readonly FinancialExpense[],
 ): FinancialTotals {
-  const grossSales = sales.reduce((sum, row) => sum.add(row.grandTotal), zero());
+  let grossSales = sales.reduce(
+    (sum, row) => sum.add(row.grandTotal.sub(row.deliveryFee ?? zero())),
+    zero(),
+  );
   const refunds = returns.reduce((sum, row) => sum.add(row.refundAmount), zero());
 
   let cogs = sales.reduce(
@@ -131,7 +143,18 @@ export function financialTotals(
   );
 
   let returnedCost = zero();
+  let replacementCost = zero();
   for (const row of returns) {
+    if (
+      row.returnType === ReturnType.EXCHANGE &&
+      row.priceDifference &&
+      row.priceDifference.gt(0)
+    ) {
+      grossSales = grossSales.add(row.priceDifference);
+    }
+    if (row.replacementCost && row.replacementCost.gt(0)) {
+      replacementCost = replacementCost.add(row.replacementCost);
+    }
     const costByVariant = new Map<string, Prisma.Decimal>();
     for (const item of row.originalSale.items) {
       if (!costByVariant.has(item.variantId)) {
@@ -143,7 +166,7 @@ export function financialTotals(
       if (unitCost) returnedCost = returnedCost.add(unitCost.mul(item.pcs));
     }
   }
-  cogs = cogs.sub(returnedCost);
+  cogs = cogs.sub(returnedCost).add(replacementCost);
 
   const expenseTotal = expenses.reduce((sum, row) => sum.add(row.outAmount), zero());
   const netSales = grossSales.sub(refunds);
@@ -162,9 +185,76 @@ export function financialTotals(
 }
 
 /**
+ * Resolves replacement COGS for EXCHANGE returns from `EXCHANGE_OUT` stock
+ * movements (falling back to current branch stock avg cost for legacy rows).
+ */
+export async function resolveExchangeReplacementCosts(
+  db: DbClient,
+  branchId: string,
+  returns: ReadonlyArray<{
+    id: string;
+    returnType: ReturnType;
+    replacementVariantId: string | null;
+    replacementPcs: number | null;
+  }>,
+): Promise<Map<string, Prisma.Decimal>> {
+  const exchanges = returns.filter((row) => row.returnType === ReturnType.EXCHANGE);
+  const result = new Map<string, Prisma.Decimal>();
+  if (exchanges.length === 0) return result;
+
+  const exchangeIds = exchanges.map((row) => row.id);
+  const movements = await db.stockMovement.findMany({
+    where: {
+      branchId,
+      movementType: MovementType.EXCHANGE_OUT,
+      referenceId: { in: exchangeIds },
+    },
+    select: { referenceId: true, qtyChange: true, unitCost: true },
+  });
+
+  for (const movement of movements) {
+    if (!movement.referenceId) continue;
+    const cost = movement.unitCost.mul(Math.abs(movement.qtyChange));
+    result.set(
+      movement.referenceId,
+      (result.get(movement.referenceId) ?? zero()).add(cost),
+    );
+  }
+
+  // Fallback for legacy exchange rows created before movements linked to saleReturn.id.
+  const missingVariantIds = Array.from(
+    new Set(
+      exchanges
+        .filter((row) => !result.has(row.id) && row.replacementVariantId)
+        .map((row) => row.replacementVariantId!),
+    ),
+  );
+  if (missingVariantIds.length > 0) {
+    const stocks = await db.branchStock.findMany({
+      where: { branchId, variantId: { in: missingVariantIds } },
+      select: { variantId: true, avgUnitCost: true },
+    });
+    const avgByVariant = new Map(
+      stocks.map((stock) => [stock.variantId, stock.avgUnitCost]),
+    );
+    for (const row of exchanges) {
+      if (result.has(row.id) || !row.replacementVariantId || !row.replacementPcs) {
+        continue;
+      }
+      const avg = avgByVariant.get(row.replacementVariantId);
+      if (avg) {
+        result.set(row.id, avg.mul(row.replacementPcs));
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
  * Calculates a Decimal-safe closing snapshot for an arbitrary date range.
- * Only `EXPENSE` ledger outflows count as operating expenses. Transfers and
- * supplier payments are intentionally excluded.
+ * Only `EXPENSE` ledger outflows whose category is not marked as Owner Drawing
+ * count as operating expenses. Transfers and supplier payments are excluded.
  */
 export async function calculateClosingSummary(
   db: DbClient,
@@ -182,17 +272,34 @@ export async function calculateClosingSummary(
   });
 
   const returns = await db.saleReturn.findMany({
-    where: { branchId, returnDate: { gte: start, lte: end } },
+    where: {
+      branchId,
+      returnDate: { gte: start, lte: end },
+      originalSale: {
+        deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
+      },
+    },
     select: {
+      id: true,
+      returnType: true,
+      priceDifference: true,
       refundAmount: true,
       returnItems: true,
       returnedVariantId: true,
       returnedPcs: true,
+      replacementVariantId: true,
+      replacementPcs: true,
       originalSale: {
         select: { items: { select: { variantId: true, costSnapshot: true } } },
       },
     },
   });
+
+  const exchangeCosts = await resolveExchangeReplacementCosts(
+    db,
+    branchId,
+    returns,
+  );
 
   // Sequential queries keep the helper safe inside Prisma interactive transactions.
   const stocks = await db.branchStock.findMany({
@@ -204,22 +311,26 @@ export async function calculateClosingSummary(
       branchId,
       entryDate: { gte: start, lte: end },
       sourceType: LedgerSource.EXPENSE,
+      OR: [
+        { expenseCategoryId: null },
+        { expenseCategory: { isOwnerDrawing: false } },
+      ],
     },
     select: { outAmount: true },
   });
   const kbz = await db.paymentLedger.findFirst({
     where: { branchId, account: 'KBZPAY', entryDate: { lte: end } },
-    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }],
+    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     select: { runningBalance: true },
   });
   const aya = await db.paymentLedger.findFirst({
     where: { branchId, account: 'AYAPAY', entryDate: { lte: end } },
-    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }],
+    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     select: { runningBalance: true },
   });
   const cash = await db.paymentLedger.findFirst({
     where: { branchId, account: 'CASH', entryDate: { lte: end } },
-    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }],
+    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     select: { runningBalance: true },
   });
   const receivables = await db.sale.aggregate({
@@ -257,7 +368,14 @@ export async function calculateClosingSummary(
     zero(),
   );
 
-  const totals = financialTotals(sales, returns, expenseRows);
+  const totals = financialTotals(
+    sales,
+    returns.map((row) => ({
+      ...row,
+      replacementCost: exchangeCosts.get(row.id) ?? zero(),
+    })),
+    expenseRows,
+  );
 
   return {
     openingStock: previous?.closingStockValue ?? zero(),

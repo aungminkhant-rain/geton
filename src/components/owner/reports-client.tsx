@@ -36,11 +36,15 @@ function toInputDate(iso: string): string {
   return iso.slice(0, 10);
 }
 
+function sanitizeCsvCell(cell: string): string {
+  const value = String(cell);
+  const safe = /^[=+@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 function downloadCsv(filename: string, rows: string[][]): void {
   const content = rows
-    .map((row) =>
-      row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','),
-    )
+    .map((row) => row.map(sanitizeCsvCell).join(','))
     .join('\r\n');
   const blob = new Blob(['\uFEFF' + content], {
     type: 'text/csv;charset=utf-8;',
@@ -155,9 +159,21 @@ export default function ReportsClient({ data, locale }: Props) {
   };
 
   useEffect(() => {
+    setCustomStart(toInputDate(data.range.start));
+    setCustomEnd(toInputDate(data.range.end));
+  }, [data.range.start, data.range.end]);
+
+  useEffect(() => {
     if (!printOpen) return;
     document.body.classList.add('printing-report');
-    return () => document.body.classList.remove('printing-report');
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPrintOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.classList.remove('printing-report');
+      window.removeEventListener('keydown', onKey);
+    };
   }, [printOpen]);
 
   const thisYear = data.mode === 'year' && data.year === currentYear;
@@ -1389,7 +1405,15 @@ export default function ReportsClient({ data, locale }: Props) {
                 </div>
 
                 <div className="mt-4 border-y border-hairline py-3 text-sm">
-                  <span className="font-semibold">{label('tabAnnual')}</span>
+                  <span className="font-semibold">
+                    {tab === 'annual'
+                      ? label('tabAnnual')
+                      : tab === 'products'
+                        ? label('tabProducts')
+                        : tab === 'demand'
+                          ? label('tabDemand')
+                          : label('tabSlow')}
+                  </span>
                   <span className="text-steel">
                     {' '}
                     · {label('rangeLabel')}: {formatDate(data.range.start, locale)} –{' '}

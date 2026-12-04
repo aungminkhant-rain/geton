@@ -54,13 +54,12 @@ type Props = {
   user: AuthenticatedUser;
   locale: 'en' | 'mm';
   children: React.ReactNode;
-  logoutAction: () => Promise<void>;
+  logoutAction: (formData: FormData) => Promise<void>;
 };
 
 export function AppShell({ user, locale, children, logoutAction }: Props) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  const nav = user.role === 'OWNER' ? [...publicNav, ...ownerNav] : publicNav;
   const label = (key: string) => labels[key][locale];
   const switchLocale = locale === 'en' ? 'mm' : 'en';
   const switchedPath = pathname.replace(/^\/(en|mm)/, `/${switchLocale}`);
@@ -115,6 +114,7 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
             : 'ဝန်ထမ်း'}
       </p>
       <form action={logoutAction} className="lg:hidden">
+        <input type="hidden" name="locale" value={locale} />
         <button className="mt-3 flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-sm text-steel hover:bg-surface-hover">
           <LogOut size={16} />
           {locale === 'en' ? 'Log out' : 'ထွက်မည်'}
@@ -170,9 +170,16 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
                 user.role === 'OWNER' ? 'bg-primary text-white' : 'bg-tint-gray text-charcoal'
               }`}
             >
-              {user.role === 'OWNER' ? 'Owner' : 'Staff'}
+              {user.role === 'OWNER'
+                ? locale === 'en'
+                  ? 'Owner'
+                  : 'ပိုင်ရှင်'
+                : locale === 'en'
+                  ? 'Staff'
+                  : 'ဝန်ထမ်း'}
             </span>
             <form action={logoutAction}>
+              <input type="hidden" name="locale" value={locale} />
               <button
                 type="submit"
                 title={locale === 'en' ? 'Log out' : 'ထွက်မည်'}

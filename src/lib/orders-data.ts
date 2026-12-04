@@ -81,14 +81,19 @@ export async function getOrdersData(): Promise<OrdersData> {
       take: 200,
     }),
     prisma.branchStock.findMany({
-      where: { branchId: user.branchId },
+      where: {
+        branchId: user.branchId,
+        variant: { isActive: true, product: { isActive: true } },
+      },
       include: { variant: { include: { product: true } } },
       orderBy: { variant: { itemCode: 'asc' } },
     }),
   ]);
 
   const online = sales.filter((sale) => sale.channel === 'ONLINE');
-  const receivables = sales.filter((sale) => sale.balanceDue.gt(0));
+  const receivables = sales.filter(
+    (sale) => sale.balanceDue.gt(0) && sale.deliveryStatus !== 'CANCELLED_RETURNED',
+  );
 
   const orders: OrderDto[] = sales.map((sale) => ({
     id: sale.id,

@@ -1,4 +1,5 @@
 import { assertOwner, requireOwner } from '@/lib/auth';
+import { getStoreTodayUtc } from '@/lib/ledger';
 import {
   getReportsData,
   type ReportChannel,
@@ -58,12 +59,12 @@ export default async function Page({
 
   const { locale } = await params;
   const query = await searchParams;
-  const now = new Date();
+  const today = getStoreTodayUtc();
   const year = boundedInteger(
     query.year,
     2000,
     2200,
-    now.getUTCFullYear(),
+    today.getUTCFullYear(),
   );
   const mode = parseMode(query.mode);
 

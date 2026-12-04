@@ -120,7 +120,14 @@ export default function ClosingClient({ data, locale }: Props) {
   useEffect(() => {
     if (!selected) return;
     document.body.classList.add('printing-statement');
-    return () => document.body.classList.remove('printing-statement');
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelected(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.classList.remove('printing-statement');
+      window.removeEventListener('keydown', onKey);
+    };
   }, [selected]);
 
   useEffect(() => {

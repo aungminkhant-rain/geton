@@ -14,9 +14,11 @@ import {
   money,
   periodBounds,
   parseReturnedItems,
+  resolveExchangeReplacementCosts,
   yearBounds,
   zero,
 } from '@/lib/closing';
+import { getStoreTodayUtc } from '@/lib/ledger';
 
 export type ReportMode = 'year' | 'month' | 'custom';
 export type ReportChannel = 'ALL' | 'WALK_IN' | 'ONLINE';
@@ -204,8 +206,8 @@ export function resolveReportRange(query: ReportsQuery): {
 } {
   const fallback = yearBounds(query.year);
   if (query.mode === 'month') {
-    const now = new Date();
-    return periodBounds(now.getUTCFullYear(), now.getUTCMonth() + 1);
+    const today = getStoreTodayUtc();
+    return periodBounds(today.getUTCFullYear(), today.getUTCMonth() + 1);
   }
   if (query.mode === 'custom') {
     const start = parseDateOnly(query.start, fallback.start);
@@ -345,6 +347,9 @@ export async function getReportsData(query: ReportsQuery): Promise<ReportsData> 
       where: {
         branchId: user.branchId,
         returnDate: { gte: fetchStart, lte: fetchEnd },
+        originalSale: {
+          deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
+        },
       },
       include: {
         returnedVariant: {
@@ -376,6 +381,10 @@ export async function getReportsData(query: ReportsQuery): Promise<ReportsData> 
         branchId: user.branchId,
         entryDate: { gte: fetchStart, lte: fetchEnd },
         sourceType: LedgerSource.EXPENSE,
+        OR: [
+          { expenseCategoryId: null },
+          { expenseCategory: { isOwnerDrawing: false } },
+        ],
       },
       select: { entryDate: true, outAmount: true },
     }),
@@ -442,6 +451,15 @@ export async function getReportsData(query: ReportsQuery): Promise<ReportsData> 
   const filteredReturns = returns.filter(
     (row) => matchesReturnCategory(row) && matchesReturnChannel(row),
   );
+  const exchangeCosts = await resolveExchangeReplacementCosts(
+    prisma,
+    user.branchId,
+    filteredReturns,
+  );
+  const financialReturns = filteredReturns.map((row) => ({
+    ...row,
+    replacementCost: exchangeCosts.get(row.id) ?? zero(),
+  }));
 
   const lockedMonths = new Set(
     lockedPeriods.map((row) => row.startDate.getUTCMonth() + 1),
@@ -453,7 +471,7 @@ export async function getReportsData(query: ReportsQuery): Promise<ReportsData> 
     const monthSales = filteredSales.filter(
       (sale) => sale.saleDate >= start && sale.saleDate <= end,
     );
-    const monthReturns = filteredReturns.filter(
+    const monthReturns = financialReturns.filter(
       (row) => row.returnDate >= start && row.returnDate <= end,
     );
     const monthExpenses = expenseRows.filter(
@@ -486,7 +504,7 @@ export async function getReportsData(query: ReportsQuery): Promise<ReportsData> 
       (sale) =>
         sale.saleDate >= yearRange.start && sale.saleDate <= yearRange.end,
     ),
-    filteredReturns.filter(
+    financialReturns.filter(
       (row) =>
         row.returnDate >= yearRange.start && row.returnDate <= yearRange.end,
     ),

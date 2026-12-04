@@ -544,7 +544,7 @@ export default function DashboardClient({ data, locale }: Props) {
             ) : (
               <div className="mt-3 divide-y divide-hairline-soft">
                 {data.audit.map((row) => (
-                  <div key={`${row.date}-${row.action}`} className="py-3 text-sm">
+                  <div key={row.id} className="py-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="rounded-sm bg-tint-gray px-2 py-0.5 font-mono text-[11px] text-charcoal">
                         {row.action.replaceAll('_', ' ')}

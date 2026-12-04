@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Check,
   ClipboardCopy,
@@ -65,6 +66,7 @@ const text = {
     fullCash: 'Full Cash',
     fullKbz: 'Full KBZPay',
     fullAya: 'Full AYAPay',
+    addPayment: '+ Split payment',
     add: 'Add',
     checkout: 'Checkout',
     paid: 'Paid',
@@ -135,6 +137,7 @@ const text = {
     fullCash: 'ငွေအပြည့်',
     fullKbz: 'KBZPay အပြည့်',
     fullAya: 'AYAPay အပြည့်',
+    addPayment: '+ ခွဲပေးမည်',
     add: 'ထည့်မည်',
     checkout: 'ငွေရှင်းမည်',
     paid: 'ပေးပြီး',
@@ -308,11 +311,11 @@ function buildChatText(
   return lines.join('\n');
 }
 
-function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
+function Input({ className = '', ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className="h-11 min-w-0 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm text-ink outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+      className={`h-11 min-w-0 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm text-ink outline-none focus:border-accent focus:ring-1 focus:ring-accent ${className}`}
     />
   );
 }
@@ -340,6 +343,7 @@ function Modal({ children, onClose, label }: { children: React.ReactNode; onClos
 type Toast = { id: number; message: string; tone: 'mint' | 'peach' | 'rose' };
 
 export function PosClient({ data, locale }: Props) {
+  const router = useRouter();
   const t = text[locale];
   const [tab, setTab] = useState<'catalog' | 'recent'>('catalog');
   const [query, setQuery] = useState('');
@@ -627,6 +631,7 @@ export function PosClient({ data, locale }: Props) {
         })),
       });
       resetDraft();
+      router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Checkout failed');
     } finally {
@@ -640,7 +645,10 @@ export function PosClient({ data, locale }: Props) {
     splitLock.current = true;
     startSplit(() => {
       splitCoatSet({ variantId: variant.variantId, pcs: 1 })
-        .then(() => notify(`${variant.itemCode} · ${t.split}`, 'mint'))
+        .then(() => {
+          notify(`${variant.itemCode} · ${t.split}`, 'mint');
+          router.refresh();
+        })
         .catch((reason: unknown) =>
           setError(reason instanceof Error ? reason.message : 'Split failed'),
         )
@@ -938,7 +946,10 @@ export function PosClient({ data, locale }: Props) {
             defaultPrice: row.defaultSellPrice,
           }))}
           locale={locale}
-          onClose={() => setReturnSale(null)}
+          onClose={() => {
+            setReturnSale(null);
+            router.refresh();
+          }}
         />
       ) : null}
 
@@ -1220,6 +1231,12 @@ function CartPanel({
             {t.cod}
           </label>
         </div>
+      ) : cart.length > 0 && paid < grand ? (
+        <div className="space-y-2 rounded-md border border-hairline bg-canvas p-3">
+          <p className="text-xs text-steel">{t.requiredHint}</p>
+          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={t.customer} />
+          <Input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder={t.phone} inputMode="tel" />
+        </div>
       ) : null}
 
       <div className="mt-4 space-y-2">
@@ -1244,7 +1261,30 @@ function CartPanel({
       </div>
 
       <div className="mt-4 space-y-2">
-        <p className="text-sm font-medium">{t.payments}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium">{t.payments}</p>
+          {payments.length < 3 ? (
+            <button
+              type="button"
+              onClick={() => {
+                const used = new Set(payments.map((row) => row.method));
+                const nextMethod: PayMethod = !used.has('KBZPAY')
+                  ? 'KBZPAY'
+                  : !used.has('AYAPAY')
+                    ? 'AYAPAY'
+                    : 'CASH';
+                const remaining = Math.max(0, grand - paid);
+                setPayments((rows) => [
+                  ...rows,
+                  { method: nextMethod, amount: remaining > 0 ? String(remaining) : '0' },
+                ]);
+              }}
+              className="min-h-9 text-xs font-medium text-link-blue hover:underline"
+            >
+              {t.addPayment}
+            </button>
+          ) : null}
+        </div>
         {payments.map((payment, index) => (
           <div key={index} className="flex gap-2">
             <select
@@ -1276,6 +1316,18 @@ function CartPanel({
               inputMode="decimal"
               aria-label="Payment amount"
             />
+            {payments.length > 1 ? (
+              <button
+                type="button"
+                aria-label="Remove payment"
+                onClick={() =>
+                  setPayments((rows) => rows.filter((_, rowIndex) => rowIndex !== index))
+                }
+                className="min-h-11 min-w-11 shrink-0 rounded-md border border-hairline text-steel hover:bg-surface"
+              >
+                <X size={15} className="mx-auto" />
+              </button>
+            ) : null}
           </div>
         ))}
         <div className="flex flex-wrap gap-2">

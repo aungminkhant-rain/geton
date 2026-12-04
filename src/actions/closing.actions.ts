@@ -41,6 +41,7 @@ function revalidateClosingViews(): void {
   for (const locale of ['en', 'mm'] as const) {
     revalidatePath(`/${locale}/owner/closing`);
     revalidatePath(`/${locale}/owner/dashboard`);
+    revalidatePath(`/${locale}/owner/reports`);
     revalidatePath(`/${locale}/owner/logs`);
   }
 }
@@ -55,44 +56,69 @@ export async function closeMonthlyPeriod(
   const { start, end } = periodBounds(data.year, data.month);
 
   await prisma.$transaction(async (tx) => {
-    const existing = await tx.accountingPeriod.findFirst({
+    const existing = await tx.accountingPeriod.findUnique({
+      where: {
+        branchId_periodType_startDate_endDate: {
+          branchId: user.branchId,
+          periodType: PeriodType.MONTHLY,
+          startDate: start,
+          endDate: end,
+        },
+      },
+      select: { id: true, status: true },
+    });
+
+    if (existing?.status === PeriodStatus.LOCKED) {
+      throw new Error('This month is already locked.');
+    }
+
+    const priorOpen = await tx.accountingPeriod.findFirst({
       where: {
         branchId: user.branchId,
         periodType: PeriodType.MONTHLY,
-        startDate: start,
-        endDate: end,
-        status: PeriodStatus.LOCKED,
+        status: PeriodStatus.OPEN,
+        endDate: { lt: start },
       },
-      select: { id: true },
+      select: { startDate: true },
     });
-
-    if (existing) {
-      throw new Error('This month is already locked.');
+    if (priorOpen) {
+      throw new Error(
+        `Close prior open month (${priorOpen.startDate.toISOString().slice(0, 7)}) first.`,
+      );
     }
 
     const summary = await calculateClosingSummary(tx, user.branchId, start, end);
 
-    const period = await tx.accountingPeriod.create({
-      data: {
-        branchId: user.branchId,
-        periodType: PeriodType.MONTHLY,
-        startDate: start,
-        endDate: end,
-        status: PeriodStatus.LOCKED,
-        openingStockValue: summary.openingStock,
-        closingStockValue: summary.closingStock,
-        totalSales: summary.netSales,
-        totalCogs: summary.cogs,
-        grossProfit: summary.grossProfit,
-        totalExpenses: summary.expenses,
-        netProfit: summary.netProfit,
-        endingKbzBalance: summary.kbz,
-        endingAyaBalance: summary.aya,
-        endingCashBalance: summary.cash,
-        closedById: user.id,
-        closedAt: new Date(),
-      },
-    });
+    const payload = {
+      status: PeriodStatus.LOCKED,
+      openingStockValue: summary.openingStock,
+      closingStockValue: summary.closingStock,
+      totalSales: summary.netSales,
+      totalCogs: summary.cogs,
+      grossProfit: summary.grossProfit,
+      totalExpenses: summary.expenses,
+      netProfit: summary.netProfit,
+      endingKbzBalance: summary.kbz,
+      endingAyaBalance: summary.aya,
+      endingCashBalance: summary.cash,
+      closedById: user.id,
+      closedAt: new Date(),
+    };
+
+    const period = existing
+      ? await tx.accountingPeriod.update({
+          where: { id: existing.id },
+          data: payload,
+        })
+      : await tx.accountingPeriod.create({
+          data: {
+            branchId: user.branchId,
+            periodType: PeriodType.MONTHLY,
+            startDate: start,
+            endDate: end,
+            ...payload,
+          },
+        });
 
     await logSystemEvent(tx, {
       branchId: user.branchId,
@@ -136,18 +162,19 @@ export async function closeAnnualPeriod(
   const { start, end } = yearBounds(data.year);
 
   await prisma.$transaction(async (tx) => {
-    const existing = await tx.accountingPeriod.findFirst({
+    const existing = await tx.accountingPeriod.findUnique({
       where: {
-        branchId: user.branchId,
-        periodType: PeriodType.ANNUAL,
-        startDate: start,
-        endDate: end,
-        status: PeriodStatus.LOCKED,
+        branchId_periodType_startDate_endDate: {
+          branchId: user.branchId,
+          periodType: PeriodType.ANNUAL,
+          startDate: start,
+          endDate: end,
+        },
       },
-      select: { id: true },
+      select: { id: true, status: true },
     });
 
-    if (existing) {
+    if (existing?.status === PeriodStatus.LOCKED) {
       throw new Error('This year is already locked.');
     }
 
@@ -186,27 +213,36 @@ export async function closeAnnualPeriod(
     const first = months[0];
     const last = months[months.length - 1];
 
-    const period = await tx.accountingPeriod.create({
-      data: {
-        branchId: user.branchId,
-        periodType: PeriodType.ANNUAL,
-        startDate: start,
-        endDate: end,
-        status: PeriodStatus.LOCKED,
-        openingStockValue: first.openingStockValue,
-        closingStockValue: last.closingStockValue,
-        totalSales: sum('totalSales'),
-        totalCogs: sum('totalCogs'),
-        grossProfit: sum('grossProfit'),
-        totalExpenses: sum('totalExpenses'),
-        netProfit: sum('netProfit'),
-        endingKbzBalance: last.endingKbzBalance,
-        endingAyaBalance: last.endingAyaBalance,
-        endingCashBalance: last.endingCashBalance,
-        closedById: user.id,
-        closedAt: new Date(),
-      },
-    });
+    const annualPayload = {
+      status: PeriodStatus.LOCKED,
+      openingStockValue: first.openingStockValue,
+      closingStockValue: last.closingStockValue,
+      totalSales: sum('totalSales'),
+      totalCogs: sum('totalCogs'),
+      grossProfit: sum('grossProfit'),
+      totalExpenses: sum('totalExpenses'),
+      netProfit: sum('netProfit'),
+      endingKbzBalance: last.endingKbzBalance,
+      endingAyaBalance: last.endingAyaBalance,
+      endingCashBalance: last.endingCashBalance,
+      closedById: user.id,
+      closedAt: new Date(),
+    };
+
+    const period = existing
+      ? await tx.accountingPeriod.update({
+          where: { id: existing.id },
+          data: annualPayload,
+        })
+      : await tx.accountingPeriod.create({
+          data: {
+            branchId: user.branchId,
+            periodType: PeriodType.ANNUAL,
+            startDate: start,
+            endDate: end,
+            ...annualPayload,
+          },
+        });
 
     await logSystemEvent(tx, {
       branchId: user.branchId,

@@ -1,8 +1,9 @@
 import 'server-only';
-import { DeliveryStatus, PeriodStatus, PeriodType, Prisma } from '@prisma/client';
+import { DeliveryStatus, PeriodStatus, PeriodType, Prisma, ReturnType } from '@prisma/client';
 import { assertOwner, requireOwner } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { calculateClosingSummary, money, zero } from '@/lib/closing';
+import { getStoreTodayUtc } from '@/lib/ledger';
 
 export type DashboardPeriod = 'today' | 'week' | 'month' | 'year';
 
@@ -53,6 +54,7 @@ export type DashboardData = {
     profit: string;
   }>;
   audit: Array<{
+    id: string;
     actor: string;
     action: string;
     summary: string;
@@ -75,12 +77,6 @@ const MONTH_LABELS = [
   'Dec',
 ];
 
-function startOfUtcDay(value: Date): Date {
-  return new Date(
-    Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()),
-  );
-}
-
 function addUtcDays(value: Date, days: number): Date {
   const next = new Date(value);
   next.setUTCDate(next.getUTCDate() + days);
@@ -88,7 +84,7 @@ function addUtcDays(value: Date, days: number): Date {
 }
 
 function dashboardRange(period: DashboardPeriod): { start: Date; end: Date } {
-  const today = startOfUtcDay(new Date());
+  const today = getStoreTodayUtc();
   if (period === 'today') return { start: today, end: today };
 
   if (period === 'week') {
@@ -113,7 +109,7 @@ export async function getDashboardData(
   assertOwner(user);
 
   const { start, end } = dashboardRange(period);
-  const today = startOfUtcDay(new Date());
+  const today = getStoreTodayUtc();
   const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
   const monthEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0));
 
@@ -129,8 +125,19 @@ export async function getDashboardData(
         orderBy: { createdAt: 'desc' },
       }),
       prisma.saleReturn.findMany({
-        where: { branchId: user.branchId, returnDate: { gte: start, lte: end } },
-        select: { returnDate: true, refundAmount: true },
+        where: {
+          branchId: user.branchId,
+          returnDate: { gte: start, lte: end },
+          originalSale: {
+            deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
+          },
+        },
+        select: {
+          returnDate: true,
+          returnType: true,
+          priceDifference: true,
+          refundAmount: true,
+        },
       }),
       prisma.salePayment.findMany({
         where: {
@@ -181,6 +188,7 @@ export async function getDashboardData(
         orderBy: { createdAt: 'desc' },
         take: 5,
         select: {
+          id: true,
           actorName: true,
           action: true,
           summary: true,
@@ -192,11 +200,20 @@ export async function getDashboardData(
   const netForRange = (rangeStart: Date, rangeEnd: Date): Prisma.Decimal => {
     const gross = sales
       .filter((sale) => sale.saleDate >= rangeStart && sale.saleDate <= rangeEnd)
-      .reduce((total, sale) => total.add(sale.grandTotal), zero());
+      .reduce((total, sale) => total.add(sale.grandTotal.sub(sale.deliveryFee)), zero());
+    const topups = returns
+      .filter(
+        (row) =>
+          row.returnDate >= rangeStart &&
+          row.returnDate <= rangeEnd &&
+          row.returnType === ReturnType.EXCHANGE &&
+          row.priceDifference.gt(0),
+      )
+      .reduce((total, row) => total.add(row.priceDifference), zero());
     const refunded = returns
       .filter((row) => row.returnDate >= rangeStart && row.returnDate <= rangeEnd)
       .reduce((total, row) => total.add(row.refundAmount), zero());
-    return gross.sub(refunded);
+    return gross.add(topups).sub(refunded);
   };
 
   let trend: Array<{ label: string; value: string }> = [];
@@ -311,6 +328,7 @@ export async function getDashboardData(
       profit: money(sale.netProfit),
     })),
     audit: audit.map((row) => ({
+      id: row.id,
       actor: row.actorName,
       action: row.action,
       summary: row.summary,

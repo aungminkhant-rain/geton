@@ -1,27 +1,179 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root { --primary:#0a1530; --primary-hover:#1a2a52; --canvas:#fff; --surface:#f6f5f4; --surface-soft:#fafaf9; --surface-hover:#efedea; --hairline:#e5e3df; --hairline-soft:#ede9e4; --hairline-strong:#c8c4be; --ink:#1a1a1a; --charcoal:#37352f; --slate:#5d5b54; --steel:#787671; --muted:#bbb8b1; --accent:#5645d4; --semantic-success:#1aae39; --semantic-warning:#dd5b00; --semantic-error:#e03131; --semantic-info:#0075de; --tint-mint:#d9f3e1; --tint-peach:#ffe8d4; --tint-rose:#fde0ec; --tint-sky:#dcecfa; --tint-lavender:#e6e0f5; --tint-cream:#f8f5e8; --tint-gray:#f0eeec; --font-sans:var(--font-inter),var(--font-noto-sans-myanmar),-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; --font-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace; }
-* { box-sizing:border-box; border-color:var(--hairline); }
-html,body { min-height:100%; }
-body { margin:0; background:var(--canvas); color:var(--ink); font-family:var(--font-sans); letter-spacing:0; font-weight:400; line-height:1.6; }
-button,input { font:inherit; letter-spacing:0; }
-.mm { letter-spacing:0; font-family:var(--font-myanmar),var(--font-inter),sans-serif; }
-.tabular-nums { font-variant-numeric:tabular-nums; }
+
+:root {
+  --primary: #0a1530;
+  --primary-hover: #1a2a52;
+  --canvas: #fff;
+  --surface: #f6f5f4;
+  --surface-soft: #fafaf9;
+  --surface-hover: #efedea;
+  --hairline: #e5e3df;
+  --hairline-soft: #ede9e4;
+  --hairline-strong: #c8c4be;
+  --ink: #1a1a1a;
+  --charcoal: #37352f;
+  --slate: #5d5b54;
+  --steel: #787671;
+  --muted: #bbb8b1;
+  --accent: #5645d4;
+  --semantic-success: #1aae39;
+  --semantic-warning: #dd5b00;
+  --semantic-error: #e03131;
+  --semantic-info: #0075de;
+  --tint-mint: #d9f3e1;
+  --tint-peach: #ffe8d4;
+  --tint-rose: #fde0ec;
+  --tint-sky: #dcecfa;
+  --tint-lavender: #e6e0f5;
+  --tint-cream: #f8f5e8;
+  --tint-gray: #f0eeec;
+  --font-sans: var(--font-inter), var(--font-noto-sans-myanmar), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--hairline);
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: 0;
+}
+
+.mm {
+  letter-spacing: 0;
+  font-family: var(--font-noto-sans-myanmar), var(--font-inter), sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 @media print {
-  .app-chrome, .print-hide { display:none!important; }
-  body { width:80mm; color:#000; background:#fff; font:12px var(--font-sans); }
-  body.printing-statement { width:auto!important; }
-  body.printing-statement main { display:none!important; }
-  body.printing-statement .closing-print-layer { position:static!important; inset:auto!important; display:block!important; background:#fff!important; padding:0!important; }
-  body.printing-statement .closing-print-layer .closing-statement { max-height:none!important; max-width:none!important; width:100%!important; overflow:visible!important; border:0!important; border-radius:0!important; padding:0!important; box-shadow:none!important; }
-  body.printing-report { width:auto!important; }
-  body.printing-report main { display:none!important; }
-  body.printing-report .report-print-layer { position:static!important; inset:auto!important; display:block!important; background:#fff!important; padding:0!important; }
-  body.printing-report .report-print-layer .report-statement { max-height:none!important; max-width:none!important; width:100%!important; overflow:visible!important; border:0!important; border-radius:0!important; padding:0!important; box-shadow:none!important; }
-  @page { size:80mm auto; margin:4mm; }
-  body.printing-receipt * { visibility:hidden!important; }
-  body.printing-receipt .receipt-print, body.printing-receipt .receipt-print * { visibility:visible!important; }
-  body.printing-receipt .receipt-print { position:absolute!important; left:0!important; top:0!important; width:80mm!important; max-width:80mm!important; margin:0!important; padding:0!important; font-family:var(--font-mono)!important; }
-  body.printing-receipt .receipt-print .app-chrome { display:none!important; }
+  .app-chrome,
+  .print-hide {
+    display: none !important;
+  }
+
+  @page receipt {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+
+  @page a4 {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    color: #000;
+    background: #fff;
+    font: 12px var(--font-sans);
+  }
+
+  body.printing-statement {
+    width: auto !important;
+  }
+
+  body.printing-statement main {
+    display: none !important;
+  }
+
+  body.printing-statement .closing-print-layer {
+    page: a4;
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  body.printing-statement .closing-print-layer .closing-statement {
+    max-height: none !important;
+    max-width: none !important;
+    width: 100% !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-report {
+    width: auto !important;
+  }
+
+  body.printing-report main {
+    display: none !important;
+  }
+
+  body.printing-report .report-print-layer {
+    page: a4;
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  body.printing-report .report-print-layer .report-statement {
+    max-height: none !important;
+    max-width: none !important;
+    width: 100% !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-receipt {
+    width: 80mm !important;
+  }
+
+  body.printing-receipt * {
+    visibility: hidden !important;
+  }
+
+  body.printing-receipt .receipt-print,
+  body.printing-receipt .receipt-print * {
+    visibility: visible !important;
+  }
+
+  body.printing-receipt .receipt-print {
+    page: receipt;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 80mm !important;
+    max-width: 80mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: var(--font-mono) !important;
+  }
+
+  body.printing-receipt .receipt-print .app-chrome {
+    display: none !important;
+  }
 }

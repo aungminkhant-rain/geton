@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Check,
   ClipboardCopy,
@@ -196,6 +197,7 @@ function SummaryCard({ label, value }: { label: string; value: string | number }
 }
 
 export default function OrdersClient({ data, locale }: Props) {
+  const router = useRouter();
   const t = copy[locale];
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
@@ -265,6 +267,7 @@ export default function OrdersClient({ data, locale }: Props) {
       .then(() => {
         setPaymentOpen(false);
         setSelected(null);
+        router.refresh();
       })
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : 'Action failed');
@@ -541,7 +544,8 @@ export default function OrdersClient({ data, locale }: Props) {
                   {busy ? t.busy : t.deliver}
                 </button>
               ) : null}
-              {Number(selected.balanceDue) > 0 ? (
+              {Number(selected.balanceDue) > 0 &&
+              selected.deliveryStatus !== 'CANCELLED_RETURNED' ? (
                 <button
                   type="button"
                   onClick={() => setPaymentOpen((value) => !value)}
@@ -551,16 +555,19 @@ export default function OrdersClient({ data, locale }: Props) {
                   {t.payment}
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={() => setReturnSale(selected)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-md border border-hairline-strong px-4 text-sm text-charcoal hover:bg-surface"
-              >
-                <RotateCcw size={16} />
-                {t.exchange}
-              </button>
-              {selected.deliveryStatus !== 'CANCELLED_RETURNED' &&
-              selected.paidAmount === '0' ? (
+              {selected.deliveryStatus !== 'CANCELLED_RETURNED' ? (
+                <button
+                  type="button"
+                  onClick={() => setReturnSale(selected)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-md border border-hairline-strong px-4 text-sm text-charcoal hover:bg-surface"
+                >
+                  <RotateCcw size={16} />
+                  {t.exchange}
+                </button>
+              ) : null}
+              {selected.channel === 'ONLINE' &&
+              selected.deliveryStatus !== 'CANCELLED_RETURNED' &&
+              Number(selected.paidAmount) === 0 ? (
                 <button
                   type="button"
                   disabled={busy}
@@ -636,6 +643,7 @@ export default function OrdersClient({ data, locale }: Props) {
                           amount: Number(amount),
                           method,
                           paymentDate: new Date(),
+                          note: note.trim() || undefined,
                         }),
                       )
                     }
@@ -655,7 +663,11 @@ export default function OrdersClient({ data, locale }: Props) {
           sale={returnSale}
           variants={data.variants}
           locale={locale}
-          onClose={() => setReturnSale(null)}
+          onClose={() => {
+            setReturnSale(null);
+            setSelected(null);
+            router.refresh();
+          }}
         />
       ) : null}
     </div>

@@ -38,10 +38,17 @@ const languageSchema = z.object({ preferredLang: z.enum(['en', 'mm']) });
 
 function revalidateSettingsViews(): void {
   for (const locale of ['en', 'mm'] as const) {
-    revalidatePath(`/${locale}/owner/settings`);
-    revalidatePath(`/${locale}/owner/pos`);
+    revalidatePath(`/${locale}/pos`);
+    revalidatePath(`/${locale}/orders`);
+    revalidatePath(`/${locale}/stock`);
+    revalidatePath(`/${locale}/owner/dashboard`);
+    revalidatePath(`/${locale}/owner/ledger`);
+    revalidatePath(`/${locale}/owner/expenses`);
+    revalidatePath(`/${locale}/owner/suppliers`);
     revalidatePath(`/${locale}/owner/closing`);
     revalidatePath(`/${locale}/owner/reports`);
+    revalidatePath(`/${locale}/owner/logs`);
+    revalidatePath(`/${locale}/owner/settings`);
   }
   revalidatePath('/', 'layout');
 }

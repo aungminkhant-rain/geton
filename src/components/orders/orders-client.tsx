@@ -183,15 +183,63 @@ function buildChatText(
   return lines.join('\n');
 }
 
-function Badge({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-md bg-tint-gray px-2 py-1 text-xs">{children}</span>;
+function Badge({
+  children,
+  tone = 'gray',
+}: {
+  children: React.ReactNode;
+  tone?: 'safe' | 'warn' | 'danger' | 'sky' | 'gray';
+}) {
+  const cls =
+    tone === 'safe'
+      ? 'badge-safe'
+      : tone === 'warn'
+        ? 'badge-warn'
+        : tone === 'danger'
+          ? 'badge-danger'
+          : tone === 'sky'
+            ? 'border border-info/25 bg-tint-sky text-[#004b8d]'
+            : 'border border-hairline bg-tint-gray text-charcoal';
+  return <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
 }
 
-function SummaryCard({ label, value }: { label: string; value: string | number }) {
+function statusTone(status: string): 'safe' | 'warn' | 'danger' | 'sky' | 'gray' {
+  if (status === 'PAID' || status === 'DELIVERED') return 'safe';
+  if (status === 'SHIPPED') return 'sky';
+  if (status === 'PENDING' || status === 'PARTIAL' || status === 'EXCHANGE') return 'warn';
+  if (status === 'UNPAID' || status === 'CANCELLED_RETURNED' || status === 'REFUNDED' || status === 'REFUND') return 'danger';
+  return 'gray';
+}
+
+function SummaryCard({
+  label,
+  value,
+  tone = 'neutral',
+}: {
+  label: string;
+  value: string | number;
+  tone?: 'neutral' | 'safe' | 'warn' | 'danger';
+}) {
+  const valueClass =
+    tone === 'safe'
+      ? 'text-[#0e6b22]'
+      : tone === 'warn'
+        ? 'text-[#793400]'
+        : tone === 'danger'
+          ? 'text-[#9b1c1c]'
+          : 'text-primary';
+  const cardBorder =
+    tone === 'danger'
+      ? 'border-error/30 bg-tint-rose/20'
+      : tone === 'warn'
+        ? 'border-warning/30 bg-tint-peach/20'
+        : tone === 'safe'
+          ? 'border-success/25 bg-tint-mint/20'
+          : '';
   return (
-    <div className="rounded-lg border border-hairline bg-canvas p-4">
-      <p className="text-sm text-steel">{label}</p>
-      <p className="mt-2 text-xl font-semibold tabular-nums text-primary">{value}</p>
+    <div className={`ui-card p-4 ${cardBorder}`}>
+      <p className="text-xs font-medium text-steel">{label}</p>
+      <p className={`mt-2 text-2xl font-semibold tabular-nums ${valueClass}`}>{value}</p>
     </div>
   );
 }
@@ -302,10 +350,22 @@ export default function OrdersClient({ data, locale }: Props) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard label={t.pending} value={data.summary.pending} />
+        <SummaryCard
+          label={t.pending}
+          value={data.summary.pending}
+          tone={data.summary.pending > 0 ? 'warn' : 'safe'}
+        />
         <SummaryCard label={t.shipped} value={data.summary.shipped} />
-        <SummaryCard label={t.receivables} value={data.summary.receivables} />
-        <SummaryCard label={t.outstanding} value={money(data.summary.outstanding)} />
+        <SummaryCard
+          label={t.receivables}
+          value={data.summary.receivables}
+          tone={data.summary.receivables > 0 ? 'danger' : 'safe'}
+        />
+        <SummaryCard
+          label={t.outstanding}
+          value={money(data.summary.outstanding)}
+          tone={Number(data.summary.outstanding) > 0 ? 'danger' : 'safe'}
+        />
       </div>
 
       <div className="overflow-x-auto border-b border-hairline">
@@ -377,7 +437,7 @@ export default function OrdersClient({ data, locale }: Props) {
         ) : null}
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-hairline bg-canvas">
+      <div className="ui-card overflow-hidden">
         <div className="hidden grid-cols-[1.1fr_1.5fr_1fr_1fr_1fr_1fr] gap-3 bg-surface px-4 py-3 text-xs font-semibold text-steel md:grid">
           <span>{t.invoice}</span>
           <span>{t.customer}</span>
@@ -402,12 +462,18 @@ export default function OrdersClient({ data, locale }: Props) {
               <b className="block truncate font-medium">{row.customerName}</b>
               <small className="block truncate text-xs text-steel">{row.phone}</small>
             </span>
-            <span className="min-w-0">
-              <Badge>{tab === 2 ? row.returns[0]?.type : row.deliveryStatus}</Badge>
-              <small className="ml-2 text-xs text-steel">{row.paymentStatus}</small>
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <Badge tone={statusTone(tab === 2 ? (row.returns[0]?.type ?? '') : row.deliveryStatus)}>
+                {tab === 2 ? row.returns[0]?.type : row.deliveryStatus}
+              </Badge>
+              <Badge tone={statusTone(row.paymentStatus)}>{row.paymentStatus}</Badge>
             </span>
             <span className="tabular-nums md:text-right">{money(row.grandTotal)}</span>
-            <span className="font-semibold tabular-nums text-warning md:text-right">
+            <span
+              className={`font-semibold tabular-nums md:text-right ${
+                Number(row.balanceDue) > 0 ? 'text-[#9b1c1c]' : 'text-[#0e6b22]'
+              }`}
+            >
               {money(row.balanceDue)}
             </span>
             <span className="text-sm text-link-blue md:text-right">{t.detail}</span>
@@ -580,7 +646,7 @@ export default function OrdersClient({ data, locale }: Props) {
                       }),
                     )
                   }
-                  className="min-h-11 rounded-md bg-tint-rose px-4 text-sm text-[#9b1c1c] disabled:opacity-60"
+                  className="min-h-11 rounded-md bg-error px-4 text-sm font-medium text-white transition hover:bg-[#c92a2a] disabled:opacity-60"
                 >
                   {t.return}
                 </button>

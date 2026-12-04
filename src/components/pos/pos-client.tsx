@@ -113,6 +113,9 @@ const text = {
     codNote: 'COD collect on delivery',
     heldStockWarning: 'Stock changed while this cart was held.',
     requiredHint: 'Customer name and phone are required for unpaid balances.',
+    paidInFull: 'Paid in full',
+    overpaidError: 'Payments exceed grand total',
+    discountError: 'Discount exceeds subtotal',
     busy: 'Processing…',
   },
   mm: {
@@ -184,6 +187,9 @@ const text = {
     codNote: 'အိမ်အရောက် ငွေချေရမည်',
     heldStockWarning: 'ဤလှည်းကို ခဏထားစဉ် စတော့ ပြောင်းလဲသွားပါသည်။',
     requiredHint: 'ငွေမပြည့်သေးပါက ဝယ်သူအမည်နှင့် ဖုန်း လိုအပ်ပါသည်။',
+    paidInFull: 'ငွေအပြည့်ရှင်းပြီး',
+    overpaidError: 'ပေးငွေသည် ကျသင့်ငွေထက် ကျော်လွန်နေသည်',
+    discountError: 'လျှော့ဈေးသည် စုစုပေါင်းထက် ကျော်လွန်နေသည်',
     busy: 'လုပ်ဆောင်နေသည်…',
   },
 } as const;
@@ -745,7 +751,7 @@ export function PosClient({ data, locale }: Props) {
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
           <section className="min-w-0 space-y-3">
-            <div className="rounded-lg border border-hairline bg-canvas p-3">
+            <div className="ui-card p-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-3 text-steel" size={18} />
                 <input
@@ -819,47 +825,53 @@ export function PosClient({ data, locale }: Props) {
               {rows.map((row) => (
                 <div
                   key={row.variantId}
-                  className={`min-w-0 rounded-lg border border-hairline bg-canvas p-4 ${
-                    row.currentPcs === 0 ? 'opacity-60' : ''
+                  className={`ui-card-interactive flex min-w-0 flex-col justify-between p-4 ${
+                    row.currentPcs === 0 ? 'border-error/25 bg-tint-rose/15 opacity-75' : ''
                   }`}
                 >
-                  <div className="flex justify-between gap-2">
-                    <span className="max-w-full truncate rounded-sm bg-tint-gray px-2 py-1 font-mono text-xs">
-                      {row.itemCode}
-                    </span>
-                    <span
-                      className={`whitespace-nowrap rounded-md px-2 py-1 text-xs tabular-nums ${
-                        row.currentPcs === 0
-                          ? 'bg-tint-rose text-[#9b1c1c]'
-                          : row.currentPcs <= 2
-                            ? 'bg-tint-peach text-[#793400]'
-                            : 'bg-tint-mint text-[#0e6b22]'
-                      }`}
-                    >
-                      {row.currentPcs === 0 ? t.out : row.currentPcs <= 2 ? t.low : `${row.currentPcs} ${t.pcs}`}
-                    </span>
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="max-w-full truncate rounded-sm bg-tint-gray px-2 py-0.5 font-mono text-xs text-charcoal">
+                        {row.itemCode}
+                      </span>
+                      <span
+                        className={`whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                          row.currentPcs === 0
+                            ? 'badge-danger'
+                            : row.currentPcs <= 2
+                              ? 'badge-warn'
+                              : 'badge-safe'
+                        }`}
+                      >
+                        {row.currentPcs === 0 ? t.out : row.currentPcs <= 2 ? `${row.currentPcs} · ${t.low}` : `${row.currentPcs} ${t.pcs}`}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-sm font-semibold leading-relaxed text-ink">{row.nameEn}</p>
+                    <p className="mm text-xs leading-relaxed text-steel">{row.nameMm}</p>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="rounded-sm bg-surface px-2 py-0.5 text-slate">
+                        {row.colorCode} · {row.size}
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums text-primary">
+                        {money(row.defaultSellPrice)}
+                      </span>
+                    </div>
                   </div>
-                  <p className="mt-3 text-sm font-medium leading-relaxed text-ink">{row.nameEn}</p>
-                  <p className="mm text-xs leading-relaxed text-steel">{row.nameMm}</p>
-                  <p className="mt-2 text-xs text-steel">
-                    {row.colorCode} · {row.size} ·{' '}
-                    <span className="tabular-nums">{money(row.defaultSellPrice)}</span>
-                  </p>
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-3.5 flex gap-2">
                     <button
                       type="button"
                       disabled={row.currentPcs === 0}
                       onClick={() => add(row)}
-                      className="min-h-11 flex-1 rounded-md bg-primary text-sm font-medium text-white disabled:bg-hairline disabled:text-steel"
+                      className="min-h-11 flex-1 rounded-md bg-primary text-sm font-medium text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-hairline disabled:text-steel"
                     >
                       {t.add}
                     </button>
                     {row.canSplit ? (
                       <button
                         type="button"
-                        disabled={splitPending}
+                        disabled={splitPending || row.currentPcs === 0}
                         onClick={() => split(row)}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-md border border-hairline-strong px-2 text-xs text-charcoal disabled:border-hairline disabled:text-steel"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-md border border-hairline-strong bg-canvas px-2.5 text-xs font-medium text-charcoal transition hover:bg-surface disabled:border-hairline disabled:text-steel"
                       >
                         <Split size={15} />
                         {t.split}
@@ -998,7 +1010,7 @@ export function PosClient({ data, locale }: Props) {
                         <button
                           type="button"
                           onClick={() => discardHeld(entry.id)}
-                          className="min-h-11 rounded-md border border-hairline-strong px-3 text-xs font-medium text-charcoal hover:bg-surface"
+                          className="min-h-11 rounded-md border border-error/30 bg-tint-rose/60 px-3 text-xs font-medium text-[#9b1c1c] hover:bg-tint-rose"
                         >
                           {t.discard}
                         </button>
@@ -1133,7 +1145,7 @@ function CartPanel({
     );
 
   return (
-    <section className="min-w-0 rounded-lg border border-hairline bg-surface-soft p-4 lg:sticky lg:top-20 lg:h-fit">
+    <section className="ui-card min-w-0 bg-canvas p-4 lg:sticky lg:top-20 lg:h-fit">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-primary">
           <ShoppingCart className="mr-2 inline" size={18} />
@@ -1227,7 +1239,18 @@ function CartPanel({
           <Input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder={t.phone} inputMode="tel" />
           <Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder={t.address} />
           <label className="flex min-h-11 items-center gap-2 text-sm text-charcoal">
-            <input type="checkbox" checked={cod} onChange={(event) => setCod(event.target.checked)} className="h-5 w-5" />
+            <input
+              type="checkbox"
+              checked={cod}
+              onChange={(event) => {
+                const nextCod = event.target.checked;
+                setCod(nextCod);
+                if (nextCod) {
+                  setPayments([{ method: 'CASH', amount: '0' }]);
+                }
+              }}
+              className="h-5 w-5"
+            />
             {t.cod}
           </label>
         </div>
@@ -1377,18 +1400,54 @@ function CartPanel({
         </div>
       ) : null}
 
+      {cart.length > 0 ? (
+        <div
+          className={`mt-4 flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium ${
+            Number(discount) > subtotal || paid > grand
+              ? 'badge-danger'
+              : paid === grand
+                ? 'badge-safe'
+                : 'badge-warn'
+          }`}
+        >
+          <span>
+            {Number(discount) > subtotal
+              ? t.discountError
+              : paid > grand
+                ? t.overpaidError
+                : paid === grand
+                  ? t.paidInFull
+                  : t.balanceDue}
+          </span>
+          <span className="font-semibold tabular-nums">
+            {Number(discount) > subtotal
+              ? money(Number(discount) - subtotal)
+              : paid > grand
+                ? `+${money(paid - grand)}`
+                : paid === grand
+                  ? money(paid)
+                  : money(grand - paid)}
+          </span>
+        </div>
+      ) : null}
+
       <button
         type="button"
-        disabled={busy || cart.length === 0}
+        disabled={
+          busy ||
+          cart.length === 0 ||
+          Number(discount) > subtotal ||
+          paid > grand
+        }
         onClick={() => {
           void submit();
         }}
-        className="mt-5 min-h-12 w-full rounded-md bg-primary text-sm font-medium text-white disabled:bg-hairline disabled:text-steel"
+        className="mt-3 min-h-12 w-full rounded-md bg-primary text-sm font-medium text-white shadow-[0_2px_6px_rgba(10,21,48,0.16)] transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-hairline disabled:text-steel disabled:shadow-none"
       >
         {busy ? t.busy : `${t.checkout} · ${money(grand)}`}
       </button>
       <p className="mt-2 text-right text-xs text-steel">
-        {t.paid}: <span className="tabular-nums">{money(paid)}</span>
+        {t.paid}: <span className="tabular-nums font-medium text-charcoal">{money(paid)}</span>
       </p>
     </section>
   );
@@ -1424,7 +1483,17 @@ function RecentSales({
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <span className="rounded-md bg-tint-mint px-2 py-1 text-xs">{sale.paymentStatus}</span>
+                <span
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    sale.paymentStatus === 'PAID'
+                      ? 'badge-safe'
+                      : sale.paymentStatus === 'PARTIAL'
+                        ? 'badge-warn'
+                        : 'badge-danger'
+                  }`}
+                >
+                  {sale.paymentStatus}
+                </span>
                 <span className="font-semibold tabular-nums">{money(sale.grandTotal)}</span>
               </div>
             </button>

@@ -3,14 +3,22 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
+  ArrowRight,
   Boxes,
+  CheckCircle2,
   CirclePlus,
   History,
+  Info,
+  Layers,
+  PackageCheck,
   PackagePlus,
+  PackageX,
   Palette,
   Pencil,
   Search,
   SlidersHorizontal,
+  TrendingUp,
 } from 'lucide-react';
 import {
   adjustStock,
@@ -27,6 +35,7 @@ type Tab = 'stock' | 'products' | 'colors';
 
 const copy = {
   en: {
+    eyebrow: 'Catalog & inventory',
     stock: 'Stock List',
     products: 'Products',
     colors: 'Colors',
@@ -36,56 +45,77 @@ const copy = {
     size: 'Size',
     status: 'Stock status',
     all: 'All',
-    inStock: 'In Stock',
-    low: 'Low Stock',
-    out: 'Out of Stock',
+    inStock: 'Safe (In Stock)',
+    low: 'Low Stock (1–2)',
+    out: 'Out of Stock (0)',
     variants: 'Total Variants',
     pieces: 'Total Pieces',
-    lowCount: 'Low-Stock Count',
-    outCount: 'Out-of-Stock Count',
+    lowCount: 'Low Stock',
+    outCount: 'Out of Stock',
     valuation: 'Total Stock Valuation',
     code: 'ItemCode',
     item: 'Item (EN / MM)',
     pcs: 'Pcs',
     sell: 'Sell Price',
-    cost: 'Amt',
-    total: 'T.Amt',
+    cost: 'Avg Cost',
+    total: 'Total Value',
     addProduct: 'Add Product',
     editProduct: 'Edit Product',
-    generate: 'Generate Variants',
+    generate: 'Add Variants',
     addColor: 'Add Color',
-    adjust: 'Adjust Stock',
+    adjust: 'Update Stock',
     history: 'Movement History',
     save: 'Save',
+    saving: 'Saving…',
     cancel: 'Cancel',
     nameEn: 'English name',
     nameMm: 'Burmese name',
-    defaultCost: 'Default cost',
-    sellPrice: 'Sell price',
+    defaultCost: 'Default unit cost (Ks)',
+    sellPrice: 'Default sell price (Ks)',
     active: 'Active',
     inactive: 'Inactive',
-    set: 'Coat one-set',
+    set: 'Coat one-set (can split)',
     splitTop: 'Split top product',
     splitPant: 'Split pant product',
     colorsChoose: 'Colors',
     sizes: 'Sizes',
-    customSize: 'Custom size',
+    customSize: 'Custom size (e.g. 4XL)',
     addSize: 'Add',
-    movement: 'Movement',
-    quantity: 'Quantity change',
-    quantityToAdd: 'Quantity to add',
-    newQuantity: 'New stock quantity',
-    quantityDamaged: 'Damaged quantity',
-    unitCost: 'Unit cost',
-    note: 'Note',
-    restock: 'Restock',
-    adjustment: 'Set quantity',
+    initialVariantsTitle: 'Create variants & opening stock now',
+    initialVariantsHint:
+      'Selected sizes & colors appear in Stock List and POS immediately.',
+    openingStockLabel: 'Opening stock per variant (Pcs)',
+    openingStockHint:
+      'Leave at 0 to create empty SKUs, or enter starting count (valued at default cost).',
+    previewSummary: 'Variants to create',
+    totalOpeningPcs: 'Total opening pcs',
+    howItWorksTitle: 'How Product & Stock work',
+    howItWorksBody:
+      '1) Add Product creates the item + its size/color variants (and optional opening stock). 2) Click "Update Stock" on any row to Restock (+adds & updates Avg Cost), Set Exact Count (=audit fix), or mark Damaged (−removes).',
+    currentStock: 'Current Stock',
+    afterChange: 'After Update',
+    avgCostAfter: 'New Avg Cost',
+    movement: 'Stock action',
+    quantityToAdd: 'Quantity to add (+)',
+    newQuantity: 'Exact new stock count (=)',
+    quantityDamaged: 'Damaged / lost quantity (−)',
+    unitCost: 'Restock unit cost (Ks)',
+    note: 'Note (optional)',
+    restock: 'Add Stock',
+    restockDesc: 'Adds pcs & recalculates average cost',
+    adjustment: 'Set Exact',
+    adjustmentDesc: 'Overwrites count to match shelf audit',
     damaged: 'Damaged',
+    damagedDesc: 'Subtracts broken or lost pieces',
     noRows: 'No stock rows match these filters.',
     confirm: 'Saved successfully.',
-    ownerOnly: 'Owner-only action',
+    safe: 'Safe',
+    lowBadge: 'Low',
+    outBadge: 'Out',
+    variantsCount: 'variants',
   },
   mm: {
+    eyebrow: 'ကုန်ပစ္စည်းနှင့် စတော့',
     stock: 'စတော့စာရင်း',
     products: 'ကုန်ပစ္စည်းများ',
     colors: 'အရောင်များ',
@@ -95,9 +125,9 @@ const copy = {
     size: 'အရွယ်',
     status: 'စတော့အခြေအနေ',
     all: 'အားလုံး',
-    inStock: 'ရှိနေသည်',
-    low: 'နည်းနေသည်',
-    out: 'ကုန်နေသည်',
+    inStock: 'လုံလောက် (ရှိနေသည်)',
+    low: 'စတော့နည်း (၁–၂)',
+    out: 'စတော့ကုန် (၀)',
     variants: 'မျိုးကွဲစုစုပေါင်း',
     pieces: 'အရေအတွက်စုစုပေါင်း',
     lowCount: 'စတော့နည်း',
@@ -111,52 +141,85 @@ const copy = {
     total: 'စုစုပေါင်းတန်ဖိုး',
     addProduct: 'ကုန်ပစ္စည်းထည့်ရန်',
     editProduct: 'ကုန်ပစ္စည်းပြင်ရန်',
-    generate: 'မျိုးကွဲဖန်တီးရန်',
+    generate: 'မျိုးကွဲထပ်ထည့်ရန်',
     addColor: 'အရောင်ထည့်ရန်',
     adjust: 'စတော့ပြင်ရန်',
     history: 'လှုပ်ရှားမှုမှတ်တမ်း',
     save: 'သိမ်းမည်',
+    saving: 'သိမ်းဆည်းနေသည်…',
     cancel: 'မလုပ်တော့ပါ',
     nameEn: 'အင်္ဂလိပ်အမည်',
     nameMm: 'မြန်မာအမည်',
-    defaultCost: 'မူလကုန်ကျစရိတ်',
-    sellPrice: 'ရောင်းဈေး',
-    active: 'အသုံးပြုနေသည်',
-    inactive: 'ပိတ်ထားသည်',
-    set: 'ကုတ်ဝမ်းဆက်',
+    defaultCost: 'မူလကုန်ကျစရိတ် (ကျပ်)',
+    sellPrice: 'မူလရောင်းဈေး (ကျပ်)',
+    active: 'ဖွင့်ထား',
+    inactive: 'ပိတ်ထား',
+    set: 'ကုတ်ဝမ်းဆက် (ခွဲရောင်းနိုင်)',
     splitTop: 'ခွဲမည့် အပေါ်ပိုင်း',
     splitPant: 'ခွဲမည့် ဘောင်းဘီ',
     colorsChoose: 'အရောင်များ',
     sizes: 'အရွယ်များ',
     customSize: 'စိတ်ကြိုက်အရွယ်',
     addSize: 'ထည့်မည်',
-    movement: 'လှုပ်ရှားမှု',
-    quantity: 'အရေအတွက်ပြောင်းလဲမှု',
-    quantityToAdd: 'ထည့်မည့်အရေအတွက်',
-    newQuantity: 'စတော့အရေအတွက် အသစ်',
-    quantityDamaged: 'ပျက်စီးအရေအတွက်',
-    unitCost: 'တစ်ခုကုန်ကျစရိတ်',
-    note: 'မှတ်ချက်',
+    initialVariantsTitle: 'မျိုးကွဲများနှင့် အဖွင့်စတော့ တစ်ခါတည်းဖန်တီးမည်',
+    initialVariantsHint:
+      'ရွေးချယ်ထားသော အရွယ်နှင့် အရောင်များသည် စတော့စာရင်းနှင့် POS တွင် ချက်ချင်းပေါ်ပါမည်။',
+    openingStockLabel: 'မျိုးကွဲတစ်ခုလျှင် အဖွင့်စတော့ (ခု)',
+    openingStockHint:
+      '၀ ထားပါက အလွတ်ဖန်တီးမည်၊ အရေအတွက်ထည့်ပါက မူလကုန်ကျစရိတ်ဖြင့် စတော့ဝင်ပါမည်။',
+    previewSummary: 'ဖန်တီးမည့် မျိုးကွဲ',
+    totalOpeningPcs: 'စုစုပေါင်း အဖွင့်စတော့',
+    howItWorksTitle: 'ကုန်ပစ္စည်းနှင့် စတော့ ထည့်သွင်းပုံ',
+    howItWorksBody:
+      '၁) "ကုန်ပစ္စည်းထည့်ရန်" ဖြင့် ပစ္စည်း + အရွယ်/အရောင် မျိုးကွဲများနှင့် အဖွင့်စတော့ကို တစ်ခါတည်း ထည့်နိုင်ပါသည်။ ၂) စတော့တိုး/ပြင်/ပျက်စီး မှတ်ရန် "စတော့ပြင်ရန်" ကို နှိပ်ပါ။',
+    currentStock: 'လက်ရှိစတော့',
+    afterChange: 'ပြင်ပြီးနောက်',
+    avgCostAfter: 'ပျမ်းမျှကုန်ကျစရိတ်အသစ်',
+    movement: 'စတော့လုပ်ဆောင်ချက်',
+    quantityToAdd: 'ထပ်ထည့်မည့်အရေအတွက် (+)',
+    newQuantity: 'စတော့အရေအတွက် အတိအကျ (=)',
+    quantityDamaged: 'ပျက်စီး/ပျောက်ဆုံး အရေအတွက် (−)',
+    unitCost: 'တစ်ခုကုန်ကျစရိတ် (ကျပ်)',
+    note: 'မှတ်ချက် (မထည့်လည်းရ)',
     restock: 'စတော့ဖြည့်',
-    adjustment: 'အရေအတွက်သတ်မှတ်',
+    restockDesc: 'စတော့ထပ်ပေါင်းပြီး ပျမ်းမျှကုန်ကျစရိတ် ပြန်တွက်မည်',
+    adjustment: 'အတိအကျသတ်မှတ်',
+    adjustmentDesc: 'စင်ပေါ်ရှိ အရေအတွက်အတိုင်း တိုက်ရိုက်ပြင်မည်',
     damaged: 'ပျက်စီး',
+    damagedDesc: 'ပျက်စီး/ပျောက်ဆုံး အရေအတွက် နုတ်မည်',
     noRows: 'ဤစစ်ထုတ်မှုနှင့် ကိုက်ညီသော စတော့မရှိပါ။',
     confirm: 'အောင်မြင်စွာသိမ်းဆည်းပြီးပါပြီ။',
-    ownerOnly: 'ပိုင်ရှင်အတွက်သာ',
+    safe: 'လုံလောက်',
+    lowBadge: 'နည်း',
+    outBadge: 'ကုန်',
+    variantsCount: 'မျိုးကွဲ',
   },
 } as const;
 
-function money(value: string): string {
-  const number = Number(value);
+function money(value: string | number): string {
+  const number = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(number)) return '0 Ks';
   return `${number.toLocaleString('en-US', { maximumFractionDigits: 2 })} Ks`;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <label className="block text-sm font-medium leading-relaxed">
+    <label className="block text-sm font-medium leading-relaxed text-charcoal">
       {label}
       <span className="mt-1 block">{children}</span>
+      {hint ? (
+        <span className="mt-1 block text-xs font-normal text-steel">
+          {hint}
+        </span>
+      ) : null}
     </label>
   );
 }
@@ -168,7 +231,7 @@ function Input({
   return (
     <input
       {...props}
-      className={`h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm outline-none focus:border-accent focus:ring-1 focus:ring-accent ${className}`}
+      className={`h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
     />
   );
 }
@@ -180,7 +243,7 @@ function Select({
   return (
     <select
       {...props}
-      className={`h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:bg-surface disabled:text-steel ${className}`}
+      className={`h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:bg-surface disabled:text-steel ${className}`}
     />
   );
 }
@@ -217,7 +280,7 @@ export function StockClient({ data, locale }: Props) {
           );
         const matchesStatus =
           status === 'ALL' ||
-          (status === 'IN' && row.currentPcs > 0) ||
+          (status === 'IN' && row.currentPcs >= 3) ||
           (status === 'LOW' && row.currentPcs > 0 && row.currentPcs <= 2) ||
           (status === 'OUT' && row.currentPcs === 0);
         return (
@@ -256,9 +319,7 @@ export function StockClient({ data, locale }: Props) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm text-steel">
-            {locale === 'en' ? 'Catalog & inventory' : 'ကုန်ပစ္စည်းနှင့် စတော့'}
-          </p>
+          <p className="text-sm text-steel">{t.eyebrow}</p>
           <h1 className="mt-1 text-2xl font-semibold leading-relaxed text-primary">
             {t.stock}
           </h1>
@@ -270,7 +331,7 @@ export function StockClient({ data, locale }: Props) {
               setEditingProduct(null);
               setModal('product');
             }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-white shadow-[0_1px_2px_rgba(10,21,48,0.16)] transition hover:bg-primary-hover"
           >
             <CirclePlus size={17} />
             {t.addProduct}
@@ -278,14 +339,26 @@ export function StockClient({ data, locale }: Props) {
         )}
       </div>
 
+      {data.role === 'OWNER' && (
+        <div className="flex items-start gap-3 rounded-lg border border-hairline bg-surface-soft px-4 py-3 text-xs leading-relaxed text-slate">
+          <Info size={16} className="mt-0.5 shrink-0 text-primary" />
+          <div>
+            <span className="font-semibold text-primary">
+              {t.howItWorksTitle}:{' '}
+            </span>
+            {t.howItWorksBody}
+          </div>
+        </div>
+      )}
+
       <div className="flex gap-1 border-b border-hairline">
         <button
           type="button"
           onClick={() => setTab('stock')}
-          className={`min-h-11 border-b-2 px-3 text-sm font-medium ${
+          className={`min-h-11 border-b-2 px-3 text-sm font-medium transition ${
             tab === 'stock'
               ? 'border-primary text-primary'
-              : 'border-transparent text-steel'
+              : 'border-transparent text-steel hover:text-charcoal'
           }`}
         >
           <Boxes className="mr-2 inline" size={16} />
@@ -294,10 +367,10 @@ export function StockClient({ data, locale }: Props) {
         <button
           type="button"
           onClick={() => setTab('products')}
-          className={`min-h-11 border-b-2 px-3 text-sm font-medium ${
+          className={`min-h-11 border-b-2 px-3 text-sm font-medium transition ${
             tab === 'products'
               ? 'border-primary text-primary'
-              : 'border-transparent text-steel'
+              : 'border-transparent text-steel hover:text-charcoal'
           }`}
         >
           <PackagePlus className="mr-2 inline" size={16} />
@@ -306,10 +379,10 @@ export function StockClient({ data, locale }: Props) {
         <button
           type="button"
           onClick={() => setTab('colors')}
-          className={`min-h-11 border-b-2 px-3 text-sm font-medium ${
+          className={`min-h-11 border-b-2 px-3 text-sm font-medium transition ${
             tab === 'colors'
               ? 'border-primary text-primary'
-              : 'border-transparent text-steel'
+              : 'border-transparent text-steel hover:text-charcoal'
           }`}
         >
           <Palette className="mr-2 inline" size={16} />
@@ -318,12 +391,14 @@ export function StockClient({ data, locale }: Props) {
       </div>
 
       {message && (
-        <p className="rounded-md bg-tint-mint px-3 py-2 text-sm text-[#0e6b22]">
+        <p className="flex items-center gap-2 rounded-md border border-success/25 bg-tint-mint px-3.5 py-2.5 text-sm font-medium text-[#0e6b22]">
+          <CheckCircle2 size={16} />
           {message}
         </p>
       )}
       {error && (
-        <p className="rounded-md bg-tint-rose px-3 py-2 text-sm text-error">
+        <p className="flex items-center gap-2 rounded-md border border-error/25 bg-tint-rose px-3.5 py-2.5 text-sm font-medium text-[#9b1c1c]">
+          <AlertTriangle size={16} />
           {error}
         </p>
       )}
@@ -429,30 +504,100 @@ export function StockClient({ data, locale }: Props) {
 
 function Summary({ data, locale }: { data: StockData; locale: 'en' | 'mm' }) {
   const t = copy[locale];
-  const cards = [
-    [t.variants, data.summary.totalVariants.toLocaleString()],
-    [t.pieces, data.summary.totalPieces.toLocaleString()],
-    [t.lowCount, data.summary.lowStock.toLocaleString()],
-    [t.outCount, data.summary.outOfStock.toLocaleString()],
-  ];
+  const hasLow = data.summary.lowStock > 0;
+  const hasOut = data.summary.outOfStock > 0;
+
   return (
     <div
       className={`grid grid-cols-2 gap-3 ${
         data.role === 'OWNER' ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
       }`}
     >
-      {cards.map(([label, value]) => (
-        <div key={label} className="rounded-lg border border-hairline bg-canvas p-4">
-          <p className="text-xs leading-relaxed text-steel">{label}</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums text-primary">
-            {value}
-          </p>
+      <div className="ui-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-steel">{t.variants}</p>
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface text-primary">
+            <Layers size={16} />
+          </span>
         </div>
-      ))}
+        <p className="mt-2 text-2xl font-semibold tabular-nums text-primary">
+          {data.summary.totalVariants.toLocaleString()}
+        </p>
+      </div>
+
+      <div className="ui-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-steel">{t.pieces}</p>
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-tint-mint text-[#0e6b22]">
+            <PackageCheck size={16} />
+          </span>
+        </div>
+        <p className="mt-2 text-2xl font-semibold tabular-nums text-[#0e6b22]">
+          {data.summary.totalPieces.toLocaleString()}
+        </p>
+      </div>
+
+      <div
+        className={`ui-card p-4 ${
+          hasLow ? 'border-warning/30 bg-tint-peach/20' : ''
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-steel">{t.lowCount}</p>
+          <span
+            className={`flex h-8 w-8 items-center justify-center rounded-md ${
+              hasLow
+                ? 'bg-tint-peach text-[#793400]'
+                : 'bg-tint-mint text-[#0e6b22]'
+            }`}
+          >
+            <AlertTriangle size={16} />
+          </span>
+        </div>
+        <p
+          className={`mt-2 text-2xl font-semibold tabular-nums ${
+            hasLow ? 'text-[#793400]' : 'text-[#0e6b22]'
+          }`}
+        >
+          {data.summary.lowStock.toLocaleString()}
+        </p>
+      </div>
+
+      <div
+        className={`ui-card p-4 ${
+          hasOut ? 'border-error/30 bg-tint-rose/25' : ''
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-steel">{t.outCount}</p>
+          <span
+            className={`flex h-8 w-8 items-center justify-center rounded-md ${
+              hasOut
+                ? 'bg-tint-rose text-[#9b1c1c]'
+                : 'bg-tint-mint text-[#0e6b22]'
+            }`}
+          >
+            <PackageX size={16} />
+          </span>
+        </div>
+        <p
+          className={`mt-2 text-2xl font-semibold tabular-nums ${
+            hasOut ? 'text-[#9b1c1c]' : 'text-[#0e6b22]'
+          }`}
+        >
+          {data.summary.outOfStock.toLocaleString()}
+        </p>
+      </div>
+
       {data.role === 'OWNER' && (
-        <div className="col-span-2 rounded-lg bg-primary p-4 text-white lg:col-span-1">
-          <p className="text-xs leading-relaxed text-white/70">{t.valuation}</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums">
+        <div className="col-span-2 rounded-lg bg-gradient-to-br from-[#0a1530] to-[#172b58] p-4 text-white shadow-[0_4px_14px_rgba(10,21,48,0.16)] lg:col-span-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-white/75">{t.valuation}</p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-white/15 text-white">
+              <TrendingUp size={16} />
+            </span>
+          </div>
+          <p className="mt-2 text-xl font-semibold tabular-nums">
             {money(data.summary.totalValue ?? '0')}
           </p>
         </div>
@@ -501,7 +646,7 @@ function StockList({
   return (
     <>
       <Summary data={data} locale={locale} />
-      <div className="rounded-lg border border-hairline bg-canvas p-3">
+      <div className="ui-card p-3">
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-6">
           <div className="relative xl:col-span-2">
             <Search
@@ -560,7 +705,7 @@ function StockList({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-hairline bg-canvas">
+      <div className="ui-card overflow-hidden">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead className="bg-surface text-xs font-semibold text-slate">
@@ -577,7 +722,7 @@ function StockList({
                 ].map((label) => (
                   <th
                     key={label}
-                    className={`whitespace-nowrap border-b border-hairline px-3 py-3 ${
+                    className={`whitespace-nowrap border-b border-hairline px-3.5 py-3 ${
                       ([t.pcs, t.sell, t.cost, t.total] as readonly string[]).includes(
                         label,
                       )
@@ -588,63 +733,70 @@ function StockList({
                     {label}
                   </th>
                 ))}
-                <th className="border-b border-hairline px-3 py-3" />
+                <th className="border-b border-hairline px-3.5 py-3" />
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-hairline-soft">
               {rows.map((row) => (
-                <tr key={row.id} className="hover:bg-surface-soft">
-                  <td className="px-3 py-3 font-mono text-xs">{row.itemCode}</td>
-                  <td className="px-3 py-3">
-                    <p className="font-medium">{row.nameEn}</p>
+                <tr key={row.id} className="transition hover:bg-surface-soft">
+                  <td className="px-3.5 py-3">
+                    <span className="rounded-sm bg-tint-gray px-2 py-0.5 font-mono text-xs text-charcoal">
+                      {row.itemCode}
+                    </span>
+                  </td>
+                  <td className="px-3.5 py-3">
+                    <p className="font-medium text-ink">{row.nameEn}</p>
                     <p className="mm text-xs text-steel">{row.nameMm}</p>
                   </td>
-                  <td className="px-3 py-3">{row.categoryCode}</td>
-                  <td className="px-3 py-3">{row.colorCode}</td>
-                  <td className="px-3 py-3">{row.size}</td>
-                  <td
-                    className={`px-3 py-3 text-right font-medium tabular-nums ${
-                      row.currentPcs === 0
-                        ? 'text-error'
-                        : row.currentPcs <= 2
-                          ? 'text-warning'
-                          : ''
-                    }`}
-                  >
-                    {row.currentPcs}
+                  <td className="px-3.5 py-3 text-slate">{row.categoryCode}</td>
+                  <td className="px-3.5 py-3 text-slate">{row.colorCode}</td>
+                  <td className="px-3.5 py-3 font-medium">{row.size}</td>
+                  <td className="px-3.5 py-3 text-right">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                        row.currentPcs === 0
+                          ? 'border-error/25 bg-tint-rose text-[#9b1c1c]'
+                          : row.currentPcs <= 2
+                            ? 'border-warning/25 bg-tint-peach text-[#793400]'
+                            : 'border-success/25 bg-tint-mint text-[#0e6b22]'
+                      }`}
+                    >
+                      {row.currentPcs}
+                    </span>
                   </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
+                  <td className="px-3.5 py-3 text-right tabular-nums">
                     {money(row.sellPrice)}
                   </td>
                   {data.role === 'OWNER' && (
                     <>
-                      <td className="px-3 py-3 text-right tabular-nums">
+                      <td className="px-3.5 py-3 text-right tabular-nums text-slate">
                         {money(row.avgUnitCost ?? '0')}
                       </td>
-                      <td className="px-3 py-3 text-right font-medium tabular-nums">
+                      <td className="px-3.5 py-3 text-right font-medium tabular-nums text-ink">
                         {money(row.totalValue ?? '0')}
                       </td>
                     </>
                   )}
-                  <td className="px-3 py-3">
-                    <div className="flex justify-end gap-1">
+                  <td className="px-3.5 py-3">
+                    <div className="flex justify-end gap-1.5">
                       {data.role === 'OWNER' && (
                         <button
                           type="button"
                           onClick={() => onAdjust(row)}
-                          className="rounded-md p-2 text-steel hover:bg-surface"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-hairline-strong bg-canvas px-2.5 text-xs font-medium text-charcoal transition hover:bg-surface"
                           title={t.adjust}
                         >
-                          <SlidersHorizontal size={16} />
+                          <SlidersHorizontal size={14} />
+                          <span className="hidden xl:inline">{t.adjust}</span>
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => onHistory(row)}
-                        className="rounded-md p-2 text-steel hover:bg-surface"
+                        className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md border border-hairline text-steel transition hover:bg-surface hover:text-ink"
                         title={t.history}
                       >
-                        <History size={16} />
+                        <History size={15} />
                       </button>
                     </div>
                   </td>
@@ -659,17 +811,19 @@ function StockList({
             <div key={row.id} className="p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-xs">{row.itemCode}</p>
-                  <p className="mt-1 font-medium">{row.nameEn}</p>
+                  <span className="rounded-sm bg-tint-gray px-2 py-0.5 font-mono text-xs text-charcoal">
+                    {row.itemCode}
+                  </span>
+                  <p className="mt-1.5 font-medium text-ink">{row.nameEn}</p>
                   <p className="mm text-xs text-steel">{row.nameMm}</p>
                 </div>
                 <span
-                  className={`rounded-md px-2 py-1 text-xs ${
+                  className={`rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums ${
                     row.currentPcs === 0
-                      ? 'bg-tint-rose text-error'
+                      ? 'border-error/25 bg-tint-rose text-[#9b1c1c]'
                       : row.currentPcs <= 2
-                        ? 'bg-tint-peach text-warning'
-                        : 'bg-tint-mint text-[#0e6b22]'
+                        ? 'border-warning/25 bg-tint-peach text-[#793400]'
+                        : 'border-success/25 bg-tint-mint text-[#0e6b22]'
                   }`}
                 >
                   {row.currentPcs} {t.pcs}
@@ -680,36 +834,36 @@ function StockList({
                   {row.categoryCode} · {row.colorCode} · {row.size}
                   <br />
                   {t.sell}:{' '}
-                  <span className="tabular-nums text-charcoal">
+                  <span className="tabular-nums font-medium text-ink">
                     {money(row.sellPrice)}
                   </span>
                   {data.role === 'OWNER' && (
                     <>
                       <br />
                       {t.total}:{' '}
-                      <span className="tabular-nums text-charcoal">
+                      <span className="tabular-nums font-medium text-ink">
                         {money(row.totalValue ?? '0')}
                       </span>
                     </>
                   )}
                 </span>
-                <span className="flex gap-1">
+                <span className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => onHistory(row)}
-                    className="rounded-md border border-hairline p-2"
+                    className="min-h-10 min-w-10 rounded-md border border-hairline p-2 text-steel"
                     aria-label={t.history}
                   >
-                    <History size={16} />
+                    <History size={16} className="mx-auto" />
                   </button>
                   {data.role === 'OWNER' && (
                     <button
                       type="button"
                       onClick={() => onAdjust(row)}
-                      className="rounded-md border border-hairline p-2"
-                      aria-label={t.adjust}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-md border border-hairline-strong px-3 text-xs font-medium text-charcoal"
                     >
-                      <SlidersHorizontal size={16} />
+                      <SlidersHorizontal size={14} />
+                      {t.adjust}
                     </button>
                   )}
                 </span>
@@ -740,10 +894,12 @@ function Products({
   const t = copy[locale];
   const [query, setQuery] = useState('');
   const list = data.products.filter((p) =>
-    `${p.nameEn} ${p.nameMm}`.toLowerCase().includes(query.toLowerCase()),
+    `${p.nameEn} ${p.nameMm} ${p.categoryCode}`
+      .toLowerCase()
+      .includes(query.toLowerCase()),
   );
   return (
-    <section className="rounded-lg border border-hairline bg-canvas">
+    <section className="ui-card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline p-4">
         <div className="relative w-full max-w-md">
           <Search
@@ -758,18 +914,47 @@ function Products({
           />
         </div>
       </div>
-      <div className="divide-y divide-hairline">
+      <div className="divide-y divide-hairline-soft">
         {list.map((product) => (
           <div
             key={product.id}
-            className="flex flex-wrap items-center justify-between gap-3 p-4"
+            className="flex flex-wrap items-center justify-between gap-3 p-4 transition hover:bg-surface-soft"
           >
             <div>
-              <p className="font-medium">{product.nameEn}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-sm bg-tint-gray px-2 py-0.5 font-mono text-xs text-charcoal">
+                  {product.categoryCode}-
+                  {String(product.seqNumber).padStart(3, '0')}
+                </span>
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-xs font-medium ${
+                    product.isActive
+                      ? 'border-success/25 bg-tint-mint text-[#0e6b22]'
+                      : 'border-error/25 bg-tint-rose text-[#9b1c1c]'
+                  }`}
+                >
+                  {product.isActive ? t.active : t.inactive}
+                </span>
+                <span className="rounded-md bg-surface px-2 py-0.5 text-xs tabular-nums text-slate">
+                  {product.variantCount} {t.variantsCount}
+                </span>
+              </div>
+              <p className="mt-1.5 font-medium text-ink">{product.nameEn}</p>
               <p className="mm text-sm text-steel">{product.nameMm}</p>
               <p className="mt-1 text-xs text-steel">
-                {product.categoryCode}-{String(product.seqNumber).padStart(3, '0')}{' '}
-                · {product.isActive ? t.active : t.inactive}
+                {t.sell}:{' '}
+                <span className="tabular-nums font-medium text-charcoal">
+                  {money(product.defaultSellPrice)}
+                </span>
+                {data.role === 'OWNER' && product.defaultCost !== undefined ? (
+                  <>
+                    {' · '}
+                    {t.cost}:{' '}
+                    <span className="tabular-nums font-medium text-charcoal">
+                      {money(product.defaultCost)}
+                    </span>
+                  </>
+                ) : null}
               </p>
             </div>
             {data.role === 'OWNER' && (
@@ -777,7 +962,7 @@ function Products({
                 <button
                   type="button"
                   onClick={() => onEdit(product)}
-                  className="inline-flex min-h-10 items-center gap-1 rounded-md border border-hairline-strong px-3 text-sm hover:bg-surface"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-hairline-strong bg-canvas px-3 text-sm font-medium text-charcoal transition hover:bg-surface"
                 >
                   <Pencil size={15} />
                   {t.editProduct}
@@ -785,7 +970,7 @@ function Products({
                 <button
                   type="button"
                   onClick={() => onGenerate(product)}
-                  className="inline-flex min-h-10 items-center gap-1 rounded-md bg-primary px-3 text-sm text-white hover:bg-primary-hover"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-white transition hover:bg-primary-hover"
                 >
                   <PackagePlus size={15} />
                   {t.generate}
@@ -810,14 +995,14 @@ function Colors({
 }) {
   const t = copy[locale];
   return (
-    <section className="rounded-lg border border-hairline bg-canvas">
+    <section className="ui-card overflow-hidden">
       <div className="flex items-center justify-between border-b border-hairline p-4">
-        <h2 className="font-semibold">{t.colors}</h2>
+        <h2 className="font-semibold text-ink">{t.colors}</h2>
         {data.role === 'OWNER' && onAdd && (
           <button
             type="button"
             onClick={onAdd}
-            className="min-h-10 rounded-md bg-primary px-3 text-sm text-white hover:bg-primary-hover"
+            className="min-h-10 rounded-md bg-primary px-3.5 text-sm font-medium text-white transition hover:bg-primary-hover"
           >
             {t.addColor}
           </button>
@@ -827,17 +1012,19 @@ function Colors({
         {data.colors.map((color) => (
           <div
             key={color.id}
-            className="flex items-center gap-3 rounded-md border border-hairline p-3"
+            className="flex items-center gap-3 rounded-lg border border-hairline bg-surface-soft p-3 transition hover:border-hairline-strong"
           >
             <span
-              className="h-7 w-7 shrink-0 rounded-full border border-hairline-strong"
+              className="h-8 w-8 shrink-0 rounded-full border border-hairline-strong shadow-inner"
               style={{
                 backgroundColor: color.hexCode || '#f0eeec',
               }}
             />
             <div>
-              <p className="font-mono text-xs">{color.code}</p>
-              <p className="text-sm">
+              <p className="font-mono text-xs font-medium text-charcoal">
+                {color.code}
+              </p>
+              <p className="text-sm text-ink">
                 {locale === 'en' ? color.nameEn : color.nameMm}
               </p>
             </div>
@@ -868,14 +1055,14 @@ function Modal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/30 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-xl border border-hairline bg-canvas p-5 sm:rounded-lg">
-        <div className="mb-5 flex items-center justify-between">
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-xl border border-hairline bg-canvas p-5 shadow-[0_20px_44px_-8px_rgba(15,15,15,0.22)] sm:rounded-lg">
+        <div className="mb-5 flex items-center justify-between border-b border-hairline-soft pb-3">
           <h2 className="text-lg font-semibold text-primary">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 rounded-md px-3 text-sm text-steel hover:bg-surface"
+            className="min-h-10 min-w-10 rounded-md px-3 text-lg text-steel hover:bg-surface"
           >
             ×
           </button>
@@ -899,11 +1086,10 @@ function ProductModal({
   onSave: (input: Parameters<typeof createProduct>[0]) => void;
 }) {
   const t = copy[locale];
+  const initialCatId = product?.categoryId ?? data.categories[0]?.id ?? '';
   const [nameEn, setNameEn] = useState(product?.nameEn ?? '');
   const [nameMm, setNameMm] = useState(product?.nameMm ?? '');
-  const [categoryId, setCategoryId] = useState(
-    product?.categoryId ?? data.categories[0]?.id ?? '',
-  );
+  const [categoryId, setCategoryId] = useState(initialCatId);
   const [cost, setCost] = useState(product?.defaultCost ?? '0');
   const [sell, setSell] = useState(product?.defaultSellPrice ?? '0');
   const [isActive, setActive] = useState(product?.isActive ?? true);
@@ -914,6 +1100,32 @@ function ProductModal({
   const [splitPantProductId, setSplitPantProductId] = useState<string | null>(
     product?.splitPantProductId ?? null,
   );
+
+  // All-in-one initial variant + opening stock state (for new products)
+  const stdColorId =
+    data.colors.find((c) => c.code === 'STD')?.id ?? data.colors[0]?.id ?? '';
+  const selectedCategory = data.categories.find((c) => c.id === categoryId);
+  const defaultSizes = selectedCategory?.defaultSizes ?? [];
+  const [createInitial, setCreateInitial] = useState(!product);
+  const [selectedColors, setSelectedColors] = useState<string[]>(
+    stdColorId ? [stdColorId] : [],
+  );
+  const [selectedSizes, setSelectedSizes] = useState<string[]>(defaultSizes);
+  const [customSize, setCustomSize] = useState('');
+  const [openingQty, setOpeningQty] = useState('0');
+
+  const handleCategoryChange = (nextCategoryId: string) => {
+    setCategoryId(nextCategoryId);
+    if (!product) {
+      const nextCat = data.categories.find((c) => c.id === nextCategoryId);
+      setSelectedSizes(nextCat?.defaultSizes ?? []);
+    }
+  };
+
+  const previewCount = createInitial
+    ? selectedColors.length * selectedSizes.length
+    : 0;
+  const totalOpeningPcs = previewCount * Math.max(0, Number(openingQty) || 0);
 
   const submit = () =>
     onSave({
@@ -926,113 +1138,273 @@ function ProductModal({
       isSet,
       splitTopProductId: isSet ? splitTopProductId : null,
       splitPantProductId: isSet ? splitPantProductId : null,
+      ...(!product && createInitial
+        ? {
+            initialColorIds: selectedColors,
+            initialSizes: selectedSizes,
+            initialStockPerVariant: Math.max(0, Math.floor(Number(openingQty) || 0)),
+          }
+        : {}),
     });
 
   return (
     <Modal title={product ? t.editProduct : t.addProduct} onClose={onClose}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t.nameEn}>
-          <Input value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
-        </Field>
-        <Field label={t.nameMm}>
-          <Input value={nameMm} onChange={(e) => setNameMm(e.target.value)} />
-        </Field>
-        <Field label={t.category}>
-          <Select
-            value={categoryId}
-            disabled={Boolean(product && product.variantCount > 0)}
-            onChange={(e) => setCategoryId(e.target.value)}
-          >
-            {data.categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {locale === 'en' ? c.nameEn : c.nameMm}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t.defaultCost}>
-          <Input
-            type="number"
-            min="0"
-            value={cost}
-            onChange={(e) => setCost(e.target.value)}
-          />
-        </Field>
-        <Field label={t.sellPrice}>
-          <Input
-            type="number"
-            min="0"
-            value={sell}
-            onChange={(e) => setSell(e.target.value)}
-          />
-        </Field>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(e) => setActive(e.target.checked)}
-          />
-          {t.active}
-        </label>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={isSet}
-            onChange={(e) => setSet(e.target.checked)}
-          />
-          {t.set}
-        </label>
-        {isSet && (
-          <>
-            <Field label={t.splitTop}>
-              <Select
-                value={splitTopProductId ?? ''}
-                onChange={(e) => setSplitTopProductId(e.target.value || null)}
-              >
-                <option value="">—</option>
-                {data.products
-                  .filter((item) => item.id !== product?.id)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.nameEn}
-                    </option>
-                  ))}
-              </Select>
-            </Field>
-            <Field label={t.splitPant}>
-              <Select
-                value={splitPantProductId ?? ''}
-                onChange={(e) => setSplitPantProductId(e.target.value || null)}
-              >
-                <option value="">—</option>
-                {data.products
-                  .filter((item) => item.id !== product?.id)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.nameEn}
-                    </option>
-                  ))}
-              </Select>
-            </Field>
-          </>
+      <div className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t.nameEn}>
+            <Input
+              value={nameEn}
+              required
+              onChange={(e) => setNameEn(e.target.value)}
+            />
+          </Field>
+          <Field label={t.nameMm}>
+            <Input
+              value={nameMm}
+              required
+              onChange={(e) => setNameMm(e.target.value)}
+            />
+          </Field>
+          <Field label={t.category}>
+            <Select
+              value={categoryId}
+              disabled={Boolean(product && product.variantCount > 0)}
+              onChange={(e) => handleCategoryChange(e.target.value)}
+            >
+              {data.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} · {locale === 'en' ? c.nameEn : c.nameMm}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t.defaultCost}>
+            <Input
+              type="number"
+              min="0"
+              value={cost}
+              onChange={(e) => setCost(e.target.value)}
+            />
+          </Field>
+          <Field label={t.sellPrice}>
+            <Input
+              type="number"
+              min="0"
+              value={sell}
+              onChange={(e) => setSell(e.target.value)}
+            />
+          </Field>
+          <div className="flex flex-col justify-end gap-2">
+            <label className="flex min-h-9 items-center gap-2 text-sm text-charcoal">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setActive(e.target.checked)}
+              />
+              {t.active}
+            </label>
+            <label className="flex min-h-9 items-center gap-2 text-sm text-charcoal">
+              <input
+                type="checkbox"
+                checked={isSet}
+                onChange={(e) => setSet(e.target.checked)}
+              />
+              {t.set}
+            </label>
+          </div>
+          {isSet && (
+            <>
+              <Field label={t.splitTop}>
+                <Select
+                  value={splitTopProductId ?? ''}
+                  onChange={(e) => setSplitTopProductId(e.target.value || null)}
+                >
+                  <option value="">—</option>
+                  {data.products
+                    .filter((item) => item.id !== product?.id)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.nameEn}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+              <Field label={t.splitPant}>
+                <Select
+                  value={splitPantProductId ?? ''}
+                  onChange={(e) => setSplitPantProductId(e.target.value || null)}
+                >
+                  <option value="">—</option>
+                  {data.products
+                    .filter((item) => item.id !== product?.id)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.nameEn}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+            </>
+          )}
+        </div>
+
+        {!product && (
+          <div className="rounded-lg border border-hairline bg-surface-soft p-4">
+            <label className="flex items-start gap-2.5 text-sm font-semibold text-primary">
+              <input
+                type="checkbox"
+                checked={createInitial}
+                onChange={(e) => setCreateInitial(e.target.checked)}
+                className="mt-1 h-4 w-4"
+              />
+              <span>
+                {t.initialVariantsTitle}
+                <span className="mt-0.5 block text-xs font-normal text-steel">
+                  {t.initialVariantsHint}
+                </span>
+              </span>
+            </label>
+
+            {createInitial && (
+              <div className="mt-4 space-y-4">
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-slate">
+                    {t.colorsChoose}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {data.colors.map((c) => {
+                      const active = selectedColors.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedColors((prev) =>
+                              prev.includes(c.id)
+                                ? prev.filter((id) => id !== c.id)
+                                : [...prev, c.id],
+                            )
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+                            active
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-hairline-strong bg-canvas text-charcoal hover:bg-surface'
+                          }`}
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full border border-black/15"
+                            style={{ backgroundColor: c.hexCode || '#e5e3df' }}
+                          />
+                          {c.code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-slate">
+                    {t.sizes}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from(new Set([...defaultSizes, ...selectedSizes])).map(
+                      (s) => {
+                        const active = selectedSizes.includes(s);
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() =>
+                              setSelectedSizes((prev) =>
+                                prev.includes(s)
+                                  ? prev.filter((v) => v !== s)
+                                  : [...prev, s],
+                              )
+                            }
+                            className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                              active
+                                ? 'border-primary bg-primary text-white'
+                                : 'border-hairline-strong bg-canvas text-charcoal hover:bg-surface'
+                            }`}
+                          >
+                            {s}
+                          </button>
+                        );
+                      },
+                    )}
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <Input
+                      value={customSize}
+                      onChange={(e) =>
+                        setCustomSize(e.target.value.toUpperCase())
+                      }
+                      placeholder={t.customSize}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cleaned = customSize.trim().toUpperCase();
+                        if (cleaned && !selectedSizes.includes(cleaned)) {
+                          setSelectedSizes([...selectedSizes, cleaned]);
+                          setCustomSize('');
+                        }
+                      }}
+                      className="min-h-11 rounded-md border border-hairline-strong bg-canvas px-3 text-xs font-medium hover:bg-surface"
+                    >
+                      {t.addSize}
+                    </button>
+                  </div>
+                </div>
+
+                <Field label={t.openingStockLabel} hint={t.openingStockHint}>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={openingQty}
+                    onChange={(e) => setOpeningQty(e.target.value)}
+                  />
+                </Field>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-success/25 bg-tint-mint/50 px-3 py-2 text-xs text-[#0e6b22]">
+                  <span>
+                    {t.previewSummary}:{' '}
+                    <b className="tabular-nums">{previewCount}</b>
+                  </span>
+                  <span>
+                    {t.totalOpeningPcs}:{' '}
+                    <b className="tabular-nums">{totalOpeningPcs} pcs</b>
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
         )}
-      </div>
-      <div className="mt-6 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm"
-        >
-          {t.cancel}
-        </button>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={submit}
-          className="min-h-11 rounded-md bg-primary px-4 text-sm text-white disabled:opacity-60"
-        >
-          {t.save}
-        </button>
+
+        <div className="flex justify-end gap-2 border-t border-hairline-soft pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm font-medium text-charcoal hover:bg-surface"
+          >
+            {t.cancel}
+          </button>
+          <button
+            type="button"
+            disabled={
+              pending ||
+              !nameEn.trim() ||
+              !nameMm.trim() ||
+              (!product &&
+                createInitial &&
+                (selectedColors.length === 0 || selectedSizes.length === 0))
+            }
+            onClick={submit}
+            className="min-h-11 rounded-md bg-primary px-5 text-sm font-medium text-white transition hover:bg-primary-hover disabled:opacity-60"
+          >
+            {pending ? t.saving : t.save}
+          </button>
+        </div>
       </div>
     </Modal>
   );
@@ -1058,6 +1430,7 @@ function VariantModal({
   );
   const [sizes, setSizes] = useState<string[]>(available);
   const [custom, setCustom] = useState('');
+  const [openingQty, setOpeningQty] = useState('0');
   const toggle = (value: string) =>
     setSizes((current) =>
       current.includes(value)
@@ -1066,7 +1439,7 @@ function VariantModal({
     );
 
   return (
-    <Modal title={t.generate} onClose={onClose}>
+    <Modal title={`${t.generate} · ${product.nameEn}`} onClose={onClose}>
       <div className="space-y-5">
         <Field label={t.colorsChoose}>
           <div className="flex flex-wrap gap-2">
@@ -1094,7 +1467,7 @@ function VariantModal({
         </Field>
         <Field label={t.sizes}>
           <div className="flex flex-wrap gap-2">
-            {available.map((value) => (
+            {Array.from(new Set([...available, ...sizes])).map((value) => (
               <button
                 type="button"
                 key={value}
@@ -1130,6 +1503,14 @@ function VariantModal({
             {t.addSize}
           </button>
         </div>
+        <Field label={t.openingStockLabel} hint={t.openingStockHint}>
+          <Input
+            type="number"
+            min="0"
+            value={openingQty}
+            onChange={(e) => setOpeningQty(e.target.value)}
+          />
+        </Field>
         <div className="rounded-md bg-surface p-3">
           <p className="mb-2 text-xs font-semibold text-slate">{t.code}</p>
           <div className="flex flex-wrap gap-2 font-mono text-xs">
@@ -1160,11 +1541,19 @@ function VariantModal({
             type="button"
             disabled={pending || colors.length === 0 || sizes.length === 0}
             onClick={() =>
-              onSave({ productId: product.id, colorIds: colors, sizes })
+              onSave({
+                productId: product.id,
+                colorIds: colors,
+                sizes,
+                initialStockPerVariant: Math.max(
+                  0,
+                  Math.floor(Number(openingQty) || 0),
+                ),
+              })
             }
             className="min-h-11 rounded-md bg-primary px-4 text-sm text-white disabled:opacity-60"
           >
-            {t.save}
+            {pending ? t.saving : t.save}
           </button>
         </div>
       </div>
@@ -1184,7 +1573,7 @@ function ColorModal({
   const [code, setCode] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [nameMm, setNameMm] = useState('');
-  const [hex, setHex] = useState('');
+  const [hex, setHex] = useState('#0A1530');
   return (
     <Modal title={t.addColor} onClose={onClose}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -1197,12 +1586,20 @@ function ColorModal({
           />
         </Field>
         <Field label="Hex">
-          <Input
-            value={hex}
-            maxLength={7}
-            placeholder="#0A1530"
-            onChange={(e) => setHex(e.target.value)}
-          />
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={/^#[0-9A-F]{6}$/i.test(hex) ? hex : '#f0eeec'}
+              onChange={(e) => setHex(e.target.value.toUpperCase())}
+              className="h-11 w-12 shrink-0 cursor-pointer rounded-md border border-hairline-strong bg-canvas p-1"
+            />
+            <Input
+              value={hex}
+              maxLength={7}
+              placeholder="#0A1530"
+              onChange={(e) => setHex(e.target.value)}
+            />
+          </div>
         </Field>
         <Field label={t.nameEn}>
           <Input value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
@@ -1227,7 +1624,7 @@ function ColorModal({
           }
           className="min-h-11 rounded-md bg-primary px-4 text-sm text-white disabled:opacity-60"
         >
-          {t.save}
+          {pending ? t.saving : t.save}
         </button>
       </div>
     </Modal>
@@ -1256,6 +1653,24 @@ function AdjustModal({
     setMovement(value);
     setQuantity(value === 'ADJUSTMENT' ? String(row.currentPcs) : '1');
   };
+
+  const qtyNum = Math.max(0, Math.floor(Number(quantity) || 0));
+  const delta =
+    movementType === 'ADJUSTMENT'
+      ? qtyNum - row.currentPcs
+      : movementType === 'DAMAGED'
+        ? -qtyNum
+        : qtyNum;
+  const nextPcs = row.currentPcs + delta;
+  const oldAvg = Number(row.avgUnitCost ?? 0);
+  const inputCost = Number(unitCost || 0);
+  const previewAvg =
+    movementType === 'RESTOCK' && delta > 0
+      ? row.currentPcs <= 0
+        ? inputCost
+        : (row.currentPcs * oldAvg + delta * inputCost) / nextPcs
+      : oldAvg;
+
   const quantityLabel =
     movementType === 'ADJUSTMENT'
       ? t.newQuantity
@@ -1263,65 +1678,178 @@ function AdjustModal({
         ? t.quantityDamaged
         : t.quantityToAdd;
 
+  const invalid = delta === 0 || nextPcs < 0;
+
   return (
     <Modal title={`${t.adjust} · ${row.itemCode}`} onClose={onClose}>
       <div className="space-y-4">
-        <Field label={t.movement}>
-          <Select
-            value={movementType}
-            onChange={(e) =>
-              changeMovement(e.target.value as typeof movementType)
-            }
+        <div className="rounded-lg border border-hairline bg-surface-soft p-3.5">
+          <p className="text-sm font-medium text-ink">
+            {row.nameEn}
+            <span className="mm ml-2 text-xs text-steel">{row.nameMm}</span>
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-steel">
+            <span>
+              {row.colorCode} · {row.size}
+            </span>
+            <span>·</span>
+            <span>
+              {t.currentStock}:{' '}
+              <b
+                className={`tabular-nums ${
+                  row.currentPcs === 0
+                    ? 'text-[#9b1c1c]'
+                    : row.currentPcs <= 2
+                      ? 'text-[#793400]'
+                      : 'text-[#0e6b22]'
+                }`}
+              >
+                {row.currentPcs} {t.pcs}
+              </b>
+            </span>
+            {row.avgUnitCost !== undefined && (
+              <>
+                <span>·</span>
+                <span>
+                  {t.cost}:{' '}
+                  <b className="tabular-nums text-ink">
+                    {money(row.avgUnitCost)}
+                  </b>
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => changeMovement('RESTOCK')}
+            className={`rounded-lg border p-3 text-left transition ${
+              movementType === 'RESTOCK'
+                ? 'border-success bg-tint-mint/70 text-[#0e6b22]'
+                : 'border-hairline bg-canvas text-charcoal hover:bg-surface'
+            }`}
           >
-            <option value="RESTOCK">{t.restock}</option>
-            <option value="ADJUSTMENT">{t.adjustment}</option>
-            <option value="DAMAGED">{t.damaged}</option>
-          </Select>
-        </Field>
-        <Field label={quantityLabel}>
-          <Input
-            type="number"
-            min="0"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-        </Field>
-        {movementType === 'RESTOCK' ? (
-          <Field label={t.unitCost}>
+            <p className="text-xs font-semibold">+ {t.restock}</p>
+            <p className="mt-1 text-[11px] leading-snug opacity-80">
+              {t.restockDesc}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => changeMovement('ADJUSTMENT')}
+            className={`rounded-lg border p-3 text-left transition ${
+              movementType === 'ADJUSTMENT'
+                ? 'border-primary bg-primary text-white'
+                : 'border-hairline bg-canvas text-charcoal hover:bg-surface'
+            }`}
+          >
+            <p className="text-xs font-semibold">= {t.adjustment}</p>
+            <p className="mt-1 text-[11px] leading-snug opacity-80">
+              {t.adjustmentDesc}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => changeMovement('DAMAGED')}
+            className={`rounded-lg border p-3 text-left transition ${
+              movementType === 'DAMAGED'
+                ? 'border-error bg-tint-rose text-[#9b1c1c]'
+                : 'border-hairline bg-canvas text-charcoal hover:bg-surface'
+            }`}
+          >
+            <p className="text-xs font-semibold">− {t.damaged}</p>
+            <p className="mt-1 text-[11px] leading-snug opacity-80">
+              {t.damagedDesc}
+            </p>
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={quantityLabel}>
             <Input
               type="number"
               min="0"
-              value={unitCost}
-              onChange={(e) => setUnitCost(e.target.value)}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
             />
           </Field>
+          {movementType === 'RESTOCK' ? (
+            <Field label={t.unitCost}>
+              <Input
+                type="number"
+                min="0"
+                value={unitCost}
+                onChange={(e) => setUnitCost(e.target.value)}
+              />
+            </Field>
+          ) : (
+            <Field label={t.note}>
+              <Input value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          )}
+        </div>
+        {movementType === 'RESTOCK' ? (
+          <Field label={t.note}>
+            <Input value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
         ) : null}
-        <Field label={t.note}>
-          <Input value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-        <div className="flex justify-end gap-2">
+
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-sm ${
+            nextPcs < 0
+              ? 'border-error/30 bg-tint-rose text-[#9b1c1c]'
+              : delta > 0
+                ? 'border-success/30 bg-tint-mint/60 text-[#0e6b22]'
+                : delta < 0
+                  ? 'border-warning/30 bg-tint-peach/60 text-[#793400]'
+                  : 'border-hairline bg-surface text-steel'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2 font-medium tabular-nums">
+            <span>{row.currentPcs} pcs</span>
+            <ArrowRight size={14} />
+            <span className="font-semibold">
+              {nextPcs} pcs ({delta > 0 ? `+${delta}` : delta})
+            </span>
+          </span>
+          {movementType === 'RESTOCK' && delta > 0 ? (
+            <span className="text-xs tabular-nums">
+              {t.avgCostAfter}: <b>{money(previewAvg)}</b>
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm"
+            className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm font-medium text-charcoal hover:bg-surface"
           >
             {t.cancel}
           </button>
           <button
             type="button"
-            disabled={pending}
+            disabled={pending || invalid}
             onClick={() =>
               onSave({
                 variantId: row.variantId,
                 movementType,
-                qtyChange: Number(quantity),
+                qtyChange: qtyNum,
                 unitCost: movementType === 'RESTOCK' ? Number(unitCost) : null,
                 note,
               })
             }
-            className="min-h-11 rounded-md bg-primary px-4 text-sm text-white disabled:opacity-60"
+            className={`min-h-11 rounded-md px-5 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              movementType === 'DAMAGED'
+                ? 'bg-error hover:bg-[#c92a2a]'
+                : movementType === 'RESTOCK'
+                  ? 'bg-[#0e6b22] hover:bg-[#0b561b]'
+                  : 'bg-primary hover:bg-primary-hover'
+            }`}
           >
-            {t.save}
+            {pending ? t.saving : t.save}
           </button>
         </div>
       </div>
@@ -1359,7 +1887,7 @@ function HistoryModal({
 
   return (
     <Modal title={`${t.history} · ${row.itemCode}`} onClose={onClose}>
-      <div className="divide-y divide-hairline">
+      <div className="divide-y divide-hairline-soft">
         {items === null ? (
           <p className="py-4 text-sm text-steel">…</p>
         ) : items.length === 0 ? (
@@ -1367,18 +1895,22 @@ function HistoryModal({
         ) : (
           items.map((item) => (
             <div key={item.id} className="py-3">
-              <div className="flex justify-between text-sm">
-                <span className="font-medium">{item.movementType}</span>
+              <div className="flex items-center justify-between text-sm">
+                <span className="rounded-sm bg-tint-gray px-2 py-0.5 font-mono text-xs font-medium text-charcoal">
+                  {item.movementType}
+                </span>
                 <span
-                  className={`tabular-nums ${
-                    item.qtyChange < 0 ? 'text-error' : 'text-[#0e6b22]'
+                  className={`rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                    item.qtyChange < 0
+                      ? 'bg-tint-rose text-[#9b1c1c]'
+                      : 'bg-tint-mint text-[#0e6b22]'
                   }`}
                 >
                   {item.qtyChange > 0 ? '+' : ''}
-                  {item.qtyChange}
+                  {item.qtyChange} pcs
                 </span>
               </div>
-              <p className="mt-1 text-xs text-steel">
+              <p className="mt-1.5 text-xs text-steel">
                 {new Date(item.createdAt).toLocaleString()}
                 {item.note ? ` · ${item.note}` : ''}
                 {item.unitCost ? ` · ${money(item.unitCost)}` : ''}

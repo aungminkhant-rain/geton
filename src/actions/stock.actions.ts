@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import { Prisma } from '@prisma/client';
+import { MovementType, Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { assertOwner, requireOwner, requireUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -24,6 +24,17 @@ const productSchema = z.object({
   isSet: z.boolean(),
   splitTopProductId: z.string().uuid().nullable(),
   splitPantProductId: z.string().uuid().nullable(),
+  initialColorIds: z.array(z.string().uuid()).optional(),
+  initialSizes: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z0-9]+$/),
+    )
+    .optional(),
+  initialStockPerVariant: z.coerce.number().int().nonnegative().optional(),
 });
 
 const colorSchema = z.object({
@@ -53,6 +64,7 @@ const variantSchema = z.object({
         .regex(/^[A-Z0-9]+$/),
     )
     .min(1),
+  initialStockPerVariant: z.coerce.number().int().nonnegative().optional(),
 });
 
 const adjustmentSchema = z.object({
@@ -80,13 +92,18 @@ function revalidateStockViews(): void {
 
 export async function createProduct(
   input: z.input<typeof productSchema>,
-): Promise<void> {
+): Promise<{ productId: string; variantsCreated: number }> {
   const user = await requireOwner();
   assertOwner(user);
   const data = productSchema.parse(input);
+  const openingQty = data.initialStockPerVariant ?? 0;
 
-  await withUniqueRetry(() =>
+  const created = await withUniqueRetry(() =>
     prisma.$transaction(async (tx) => {
+      if (openingQty > 0) {
+        await assertOpenPeriod(tx, user.branchId, getStoreTodayUtc());
+      }
+
       const category = await tx.category.findUnique({
         where: { id: data.categoryId },
       });
@@ -101,13 +118,14 @@ export async function createProduct(
         fail('Category product sequence limit (999) reached');
       }
 
+      const defaultCost = new Prisma.Decimal(data.defaultCost);
       const product = await tx.product.create({
         data: {
           categoryId: data.categoryId,
           seqNumber,
           nameEn: data.nameEn,
           nameMm: data.nameMm,
-          defaultCost: new Prisma.Decimal(data.defaultCost),
+          defaultCost,
           defaultSellPrice: new Prisma.Decimal(data.defaultSellPrice),
           isActive: data.isActive,
           isSet: data.isSet,
@@ -115,6 +133,60 @@ export async function createProduct(
           splitPantProductId: data.isSet ? data.splitPantProductId : null,
         },
       });
+
+      const colorIds = Array.from(new Set(data.initialColorIds ?? []));
+      const sizes = Array.from(new Set(data.initialSizes ?? []));
+      const codes: string[] = [];
+
+      if (colorIds.length > 0 && sizes.length > 0) {
+        const colors = await tx.color.findMany({
+          where: { id: { in: colorIds } },
+        });
+        const colorMap = new Map(colors.map((c) => [c.id, c]));
+
+        for (const colorId of colorIds) {
+          const color = colorMap.get(colorId);
+          if (!color) fail('Color not found');
+
+          for (const size of sizes) {
+            const itemCode = generateItemCode({
+              categoryCode: category.code as Parameters<
+                typeof generateItemCode
+              >[0]['categoryCode'],
+              sequence: seqNumber,
+              colorCode: color.code,
+              size,
+            });
+            const variant = await tx.productVariant.create({
+              data: { productId: product.id, colorId, size, itemCode },
+            });
+            await tx.branchStock.create({
+              data: {
+                branchId: user.branchId,
+                variantId: variant.id,
+                currentPcs: openingQty,
+                avgUnitCost: defaultCost,
+              },
+            });
+            if (openingQty > 0) {
+              await tx.stockMovement.create({
+                data: {
+                  branchId: user.branchId,
+                  variantId: variant.id,
+                  movementType: MovementType.OPENING,
+                  qtyChange: openingQty,
+                  unitCost: defaultCost,
+                  referenceType: 'OPENING_STOCK',
+                  referenceId: product.id,
+                  note: 'Initial opening stock',
+                  createdById: user.id,
+                },
+              });
+            }
+            codes.push(itemCode);
+          }
+        }
+      }
 
       await logSystemEvent(tx, {
         branchId: user.branchId,
@@ -124,13 +196,25 @@ export async function createProduct(
         action: 'PRODUCT_CREATED',
         entityType: 'PRODUCT',
         entityId: product.id,
-        summary: `Created product ${product.nameEn}`,
-        metadata: { seqNumber, categoryCode: category.code },
+        summary:
+          codes.length > 0
+            ? `Created product ${product.nameEn} with ${codes.length} variants${openingQty > 0 ? ` (${openingQty} pcs each)` : ''}`
+            : `Created product ${product.nameEn}`,
+        metadata: {
+          seqNumber,
+          categoryCode: category.code,
+          variantsCreated: codes.length,
+          openingQtyPerVariant: openingQty,
+          itemCodes: codes,
+        },
       });
+
+      return { productId: product.id, variantsCreated: codes.length };
     }),
   );
 
   revalidateStockViews();
+  return created;
 }
 
 export async function updateProduct(
@@ -245,8 +329,13 @@ export async function generateVariants(
   const user = await requireOwner();
   assertOwner(user);
   const data = variantSchema.parse(input);
+  const openingQty = data.initialStockPerVariant ?? 0;
 
   const created = await prisma.$transaction(async (tx) => {
+    if (openingQty > 0) {
+      await assertOpenPeriod(tx, user.branchId, getStoreTodayUtc());
+    }
+
     const product = await tx.product.findUnique({
       where: { id: data.productId },
       include: { category: true },
@@ -264,11 +353,11 @@ export async function generateVariants(
 
     let count = 0;
     const codes: string[] = [];
-    for (const colorId of data.colorIds) {
+    for (const colorId of Array.from(new Set(data.colorIds))) {
       const color = await tx.color.findUnique({ where: { id: colorId } });
       if (!color) fail('Color not found');
 
-      for (const size of data.sizes) {
+      for (const size of Array.from(new Set(data.sizes))) {
         const itemCode = generateItemCode({
           categoryCode: product.category.code as Parameters<
             typeof generateItemCode
@@ -305,9 +394,25 @@ export async function generateVariants(
             data: {
               branchId: user.branchId,
               variantId: variant.id,
+              currentPcs: openingQty,
               avgUnitCost: product.defaultCost,
             },
           });
+          if (openingQty > 0) {
+            await tx.stockMovement.create({
+              data: {
+                branchId: user.branchId,
+                variantId: variant.id,
+                movementType: MovementType.OPENING,
+                qtyChange: openingQty,
+                unitCost: product.defaultCost,
+                referenceType: 'OPENING_STOCK',
+                referenceId: product.id,
+                note: 'Initial opening stock',
+                createdById: user.id,
+              },
+            });
+          }
           createdRow = true;
         }
 
@@ -327,7 +432,7 @@ export async function generateVariants(
       entityType: 'VARIANT',
       entityId: product.id,
       summary: `Generated ${count} variants for ${product.nameEn}`,
-      metadata: { itemCodes: codes },
+      metadata: { itemCodes: codes, openingQtyPerVariant: openingQty },
     });
     return count;
   });
@@ -362,7 +467,7 @@ export async function adjustStock(
           variantId: parsed.variantId,
         },
       },
-      include: { variant: true },
+      include: { variant: { include: { product: true } } },
     });
     if (!stock) fail('Stock record not found');
 
@@ -378,14 +483,22 @@ export async function adjustStock(
     const nextPcs = stock.currentPcs + delta;
     if (nextPcs < 0) fail('Stock cannot become negative');
 
+    const fallbackCost =
+      stock.avgUnitCost.isZero() && stock.variant.product.defaultCost.gt(0)
+        ? stock.variant.product.defaultCost
+        : stock.avgUnitCost;
+
     const unitCost =
       parsed.unitCost === null
-        ? stock.avgUnitCost
+        ? fallbackCost
         : new Prisma.Decimal(parsed.unitCost);
+
     const nextAvg =
       parsed.movementType === 'RESTOCK'
         ? weightedAverageCost(stock.currentPcs, stock.avgUnitCost, delta, unitCost)
-        : stock.avgUnitCost;
+        : parsed.movementType === 'ADJUSTMENT' && delta > 0 && stock.avgUnitCost.isZero()
+          ? fallbackCost
+          : stock.avgUnitCost;
 
     await tx.branchStock.update({
       where: { id: stock.id },

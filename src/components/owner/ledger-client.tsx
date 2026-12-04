@@ -197,25 +197,47 @@ export default function LedgerClient({ data, locale }: Props) {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ['KBZPay', data.balances.KBZPAY],
-          ['AYA Pay', data.balances.AYAPAY],
-          ['Cash', data.balances.CASH],
-          [
-            t.combined,
-            String(
+          { label: 'KBZPay', value: data.balances.KBZPAY, badge: 'bg-tint-sky text-[#004b8d]' },
+          { label: 'AYA Pay', value: data.balances.AYAPAY, badge: 'bg-tint-lavender text-[#391c57]' },
+          { label: 'Cash', value: data.balances.CASH, badge: 'bg-tint-cream text-[#523410]' },
+          {
+            label: t.combined,
+            value: String(
               Number(data.balances.KBZPAY) +
                 Number(data.balances.AYAPAY) +
                 Number(data.balances.CASH),
             ),
-          ],
-        ].map(([label, value]) => (
+            hero: true,
+          },
+        ].map((card) => (
           <div
-            key={String(label)}
-            className="rounded-lg border border-hairline bg-canvas p-4"
+            key={card.label}
+            className={
+              card.hero
+                ? 'ui-hero-card p-4'
+                : 'ui-card p-4'
+            }
           >
-            <p className="text-sm text-steel">{label}</p>
-            <p className="mt-2 text-xl font-semibold tabular-nums">
-              {money(String(value))}
+            <div className="flex items-center justify-between gap-2">
+              <p className={`text-xs font-medium ${card.hero ? 'text-white/75' : 'text-steel'}`}>
+                {card.label}
+              </p>
+              {card.badge ? (
+                <span className={`rounded-sm px-2 py-0.5 text-[11px] font-medium ${card.badge}`}>
+                  {card.label}
+                </span>
+              ) : null}
+            </div>
+            <p
+              className={`mt-2 text-xl font-semibold tabular-nums ${
+                card.hero
+                  ? 'text-white'
+                  : Number(card.value) < 0
+                    ? 'text-[#9b1c1c]'
+                    : 'text-[#0e6b22]'
+              }`}
+            >
+              {money(card.value)}
             </p>
           </div>
         ))}
@@ -252,7 +274,7 @@ export default function LedgerClient({ data, locale }: Props) {
         </select>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-hairline bg-canvas">
+      <div className="ui-card overflow-hidden">
         <div className="hidden grid-cols-[1fr_1fr_2fr_1fr_1fr_1fr_1fr] gap-3 bg-surface px-4 py-3 text-xs font-semibold text-steel md:grid">
           <span>{t.date}</span>
           <span>{t.account}</span>

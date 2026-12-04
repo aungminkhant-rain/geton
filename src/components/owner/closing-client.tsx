@@ -75,16 +75,18 @@ function StatCard({
 }) {
   return (
     <div
-      className={`rounded-lg border p-4 ${
+      className={
         navy
-          ? 'border-primary bg-primary text-white'
-          : 'border-hairline bg-canvas text-ink'
-      }`}
+          ? 'ui-hero-card p-4'
+          : 'ui-card p-4 text-ink'
+      }
     >
-      <p className={`text-sm ${navy ? 'text-white/70' : 'text-steel'}`}>{label}</p>
+      <p className={`text-xs font-medium ${navy ? 'text-white/75' : 'text-steel'}`}>
+        {label}
+      </p>
       <p className="mt-2 text-xl font-semibold tabular-nums">{value}</p>
       {hint ? (
-        <p className={`mt-2 text-xs ${navy ? 'text-white/70' : 'text-steel'}`}>
+        <p className={`mt-2 text-xs ${navy ? 'text-white/75' : 'text-steel'}`}>
           {hint}
         </p>
       ) : null}

@@ -285,20 +285,46 @@ export default function SuppliersClient({ data, locale }: Props) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          [t.suppliers, data.summary.supplierCount],
-          [t.openPos, data.summary.openOrders],
-          [t.balanceDue, money(data.summary.balanceDue)],
-          [t.totalPurchased, money(data.summary.purchased)],
-        ].map(([label, value]) => (
-          <div
-            key={String(label)}
-            className="rounded-lg border border-hairline bg-canvas p-4"
+        <div className="ui-card p-4">
+          <p className="text-xs font-medium text-steel">{t.suppliers}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-primary">
+            {data.summary.supplierCount}
+          </p>
+        </div>
+        <div
+          className={`ui-card p-4 ${
+            data.summary.openOrders > 0 ? 'border-warning/30 bg-tint-peach/20' : 'border-success/25 bg-tint-mint/20'
+          }`}
+        >
+          <p className="text-xs font-medium text-steel">{t.openPos}</p>
+          <p
+            className={`mt-2 text-2xl font-semibold tabular-nums ${
+              data.summary.openOrders > 0 ? 'text-[#793400]' : 'text-[#0e6b22]'
+            }`}
           >
-            <p className="text-sm text-steel">{label}</p>
-            <p className="mt-2 text-xl font-semibold tabular-nums">{value}</p>
-          </div>
-        ))}
+            {data.summary.openOrders}
+          </p>
+        </div>
+        <div
+          className={`ui-card p-4 ${
+            Number(data.summary.balanceDue) > 0 ? 'border-error/30 bg-tint-rose/20' : 'border-success/25 bg-tint-mint/20'
+          }`}
+        >
+          <p className="text-xs font-medium text-steel">{t.balanceDue}</p>
+          <p
+            className={`mt-2 text-2xl font-semibold tabular-nums ${
+              Number(data.summary.balanceDue) > 0 ? 'text-[#9b1c1c]' : 'text-[#0e6b22]'
+            }`}
+          >
+            {money(data.summary.balanceDue)}
+          </p>
+        </div>
+        <div className="ui-hero-card p-4">
+          <p className="text-xs font-medium text-white/75">{t.totalPurchased}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums">
+            {money(data.summary.purchased)}
+          </p>
+        </div>
       </div>
 
       <div className="flex overflow-x-auto border-b border-hairline">
@@ -339,13 +365,13 @@ export default function SuppliersClient({ data, locale }: Props) {
             </select>
           </div>
 
-          <div className="overflow-hidden rounded-lg border border-hairline bg-canvas">
+          <div className="ui-card overflow-hidden">
             {orders.map((row) => (
               <button
                 type="button"
                 key={row.id}
                 onClick={() => setSelected(row)}
-                className="flex w-full flex-wrap items-center justify-between gap-3 border-b border-hairline-soft p-4 text-left hover:bg-surface-soft"
+                className="flex w-full flex-wrap items-center justify-between gap-3 border-b border-hairline-soft p-4 text-left transition hover:bg-surface-soft"
               >
                 <div>
                   <p className="font-mono text-xs">{row.poNo}</p>
@@ -355,11 +381,23 @@ export default function SuppliersClient({ data, locale }: Props) {
                     {row.items.reduce((sum, item) => sum + item.pcs, 0)} pcs
                   </p>
                 </div>
-                <span className="rounded-md bg-tint-gray px-2 py-1 text-xs">
+                <span
+                  className={`rounded-md px-2.5 py-0.5 text-xs font-medium ${
+                    row.status === 'PAID'
+                      ? 'badge-safe'
+                      : row.status === 'PARTIAL'
+                        ? 'badge-warn'
+                        : 'badge-danger'
+                  }`}
+                >
                   {row.status}
                 </span>
                 <span className="tabular-nums">{money(row.totalAmount)}</span>
-                <span className="font-semibold tabular-nums text-warning">
+                <span
+                  className={`font-semibold tabular-nums ${
+                    Number(row.balanceDue) > 0 ? 'text-[#9b1c1c]' : 'text-[#0e6b22]'
+                  }`}
+                >
                   {money(row.balanceDue)}
                 </span>
               </button>

@@ -70,6 +70,52 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+.ui-card {
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(10, 21, 48, 0.04);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ui-card-interactive {
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(10, 21, 48, 0.04);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.ui-card-interactive:hover {
+  border-color: var(--hairline-strong);
+  box-shadow: 0 6px 16px rgba(10, 21, 48, 0.07);
+}
+
+.ui-hero-card {
+  background: linear-gradient(135deg, #0a1530 0%, #172b58 100%);
+  color: #fff;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(10, 21, 48, 0.16);
+}
+
+.badge-safe {
+  background: var(--tint-mint);
+  color: #0e6b22;
+  border: 1px solid rgba(26, 174, 57, 0.25);
+}
+
+.badge-warn {
+  background: var(--tint-peach);
+  color: #793400;
+  border: 1px solid rgba(221, 91, 0, 0.25);
+}
+
+.badge-danger {
+  background: var(--tint-rose);
+  color: #9b1c1c;
+  border: 1px solid rgba(224, 49, 49, 0.25);
+}
+
 @media print {
   .app-chrome,
   .print-hide {

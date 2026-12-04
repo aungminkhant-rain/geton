@@ -43,6 +43,7 @@ export type PosSale = {
   deliveryFee: string;
   grandTotal: string;
   paidAmount: string;
+  refundableBalance?: string;
   balanceDue: string;
   paymentStatus: string;
   paymentMethods: string[];
@@ -91,6 +92,7 @@ export async function getPosData(): Promise<PosData> {
         customer: true,
         items: { include: { variant: { include: { product: true } } } },
         payments: true,
+        returns: { select: { refundAmount: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 30,
@@ -130,6 +132,11 @@ export async function getPosData(): Promise<PosData> {
     deliveryFee: sale.deliveryFee.toString(),
     grandTotal: sale.grandTotal.toString(),
     paidAmount: sale.paidAmount.toString(),
+    refundableBalance: Math.max(
+      0,
+      Number(sale.paidAmount) -
+        sale.returns.reduce((sum, row) => sum + Number(row.refundAmount), 0),
+    ).toString(),
     balanceDue: sale.balanceDue.toString(),
     paymentStatus: sale.paymentStatus,
     paymentMethods: Array.from(new Set(sale.payments.map((payment) => payment.method))),

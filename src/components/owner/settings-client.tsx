@@ -33,11 +33,11 @@ function Badge({
   tone?: 'gray' | 'mint' | 'peach' | 'sky' | 'cream';
 }) {
   const tones: Record<string, string> = {
-    gray: 'bg-tint-gray text-charcoal',
-    mint: 'bg-tint-mint text-[#0e6b22]',
-    peach: 'bg-tint-peach text-[#793400]',
-    sky: 'bg-tint-sky text-[#004b8d]',
-    cream: 'bg-tint-cream text-charcoal',
+    gray: 'border border-hairline bg-tint-gray text-charcoal',
+    mint: 'badge-safe',
+    peach: 'badge-warn',
+    sky: 'border border-info/25 bg-tint-sky text-[#004b8d]',
+    cream: 'border border-hairline bg-tint-cream text-charcoal',
   };
   return (
     <span

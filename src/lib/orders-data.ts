@@ -42,6 +42,7 @@ export type OrderDto = {
   deliveryFee: string;
   grandTotal: string;
   paidAmount: string;
+  refundableBalance: string;
   balanceDue: string;
   paymentStatus: string;
   isCod: boolean;
@@ -108,6 +109,15 @@ export async function getOrdersData(): Promise<OrdersData> {
     deliveryFee: sale.deliveryFee.toString(),
     grandTotal: sale.grandTotal.toString(),
     paidAmount: sale.paidAmount.toString(),
+    refundableBalance: Prisma.Decimal.max(
+      new Prisma.Decimal(0),
+      sale.paidAmount.sub(
+        sale.returns.reduce(
+          (sum, row) => sum.add(row.refundAmount),
+          new Prisma.Decimal(0),
+        ),
+      ),
+    ).toString(),
     balanceDue: sale.balanceDue.toString(),
     paymentStatus: sale.paymentStatus,
     isCod: sale.isCod,

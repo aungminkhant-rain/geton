@@ -251,27 +251,27 @@ export default function ExpensesClient({ data, locale }: Props) {
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-hairline bg-canvas p-4">
-          <p className="text-sm text-steel">{t.operatingTotal}</p>
-          <p className="mt-2 text-xl font-semibold tabular-nums">
+        <div className="ui-card border-error/25 bg-tint-rose/15 p-4">
+          <p className="text-xs font-medium text-steel">{t.operatingTotal}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-[#9b1c1c]">
             {money(String(operatingTotal))}
           </p>
         </div>
-        <div className="rounded-lg border border-hairline bg-canvas p-4">
-          <p className="text-sm text-steel">{t.drawingsTotal}</p>
-          <p className="mt-2 text-xl font-semibold tabular-nums">
+        <div className="ui-card p-4">
+          <p className="text-xs font-medium text-steel">{t.drawingsTotal}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-primary">
             {money(String(drawingsTotal))}
           </p>
         </div>
-        <div className="rounded-lg border border-hairline bg-canvas p-4">
-          <p className="text-sm text-steel">{t.expenseCount}</p>
-          <p className="mt-2 text-xl font-semibold tabular-nums">
+        <div className="ui-card p-4">
+          <p className="text-xs font-medium text-steel">{t.expenseCount}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-ink">
             {expenses.length}
           </p>
         </div>
       </div>
 
-      <div className="rounded-lg border border-hairline bg-canvas p-4">
+      <div className="ui-card p-4">
         <p className="text-xs font-semibold text-steel">{t.categories}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {data.categories.map((cat) => (
@@ -328,7 +328,7 @@ export default function ExpensesClient({ data, locale }: Props) {
         </select>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-hairline bg-canvas">
+      <div className="ui-card overflow-hidden">
         {expenses.map((row) => (
           <div
             key={row.id}

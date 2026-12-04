@@ -82,11 +82,13 @@ export default function DashboardClient({ data, locale }: Props) {
       : t(locale, 'ownerDashboard', 'walkIn');
 
   const statusClass = (status: string): string => {
-    if (status === 'PAID') return 'bg-tint-mint text-[#0e6b22]';
-    if (status === 'PARTIAL') return 'bg-tint-peach text-[#793400]';
-    if (status === 'UNPAID') return 'bg-tint-rose text-[#9b1c1c]';
+    if (status === 'PAID') return 'badge-safe';
+    if (status === 'PARTIAL') return 'badge-warn';
+    if (status === 'UNPAID' || status === 'REFUNDED') return 'badge-danger';
     return 'bg-tint-gray text-charcoal';
   };
+
+  const profitIsNegative = Number(kpi.netProfit) < 0;
 
   return (
     <div className="space-y-5">
@@ -123,14 +125,31 @@ export default function DashboardClient({ data, locale }: Props) {
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg bg-primary p-5 text-white">
-          <p className="text-sm text-white/70">
-            {t(locale, 'ownerDashboard', 'netProfit')}
-          </p>
+        <div
+          className={`p-5 text-white ${
+            profitIsNegative
+              ? 'rounded-lg bg-gradient-to-br from-[#8c1d1d] to-[#b52626] shadow-[0_6px_18px_rgba(181,38,38,0.20)]'
+              : 'ui-hero-card'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-white/75">
+              {t(locale, 'ownerDashboard', 'netProfit')}
+            </p>
+            <span
+              className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                profitIsNegative
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#1aae39]/25 text-[#b9f6ca]'
+              }`}
+            >
+              {formatPercent(kpi.netProfit, kpi.netSales)}
+            </span>
+          </div>
           <p className="mt-2 text-2xl font-semibold tabular-nums">
             {formatMoney(kpi.netProfit)}
           </p>
-          <div className="mt-4 grid grid-cols-3 gap-2 text-xs text-white/70">
+          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 text-xs text-white/75">
             <div>
               <p>{t(locale, 'ownerDashboard', 'grossProfit')}</p>
               <p className="mt-1 font-semibold tabular-nums text-white">
@@ -152,8 +171,8 @@ export default function DashboardClient({ data, locale }: Props) {
           </div>
         </div>
 
-        <div className="rounded-lg border border-hairline bg-canvas p-5">
-          <p className="text-sm text-steel">
+        <div className="ui-card p-5">
+          <p className="text-sm font-medium text-steel">
             {t(locale, 'ownerDashboard', 'salesRevenue')}
           </p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-ink">
@@ -163,24 +182,28 @@ export default function DashboardClient({ data, locale }: Props) {
             <span className="rounded-md bg-surface px-2 py-1 tabular-nums">
               {kpi.invoices} {t(locale, 'ownerDashboard', 'invoices')}
             </span>
-            <span className="rounded-md bg-tint-gray px-2 py-1 tabular-nums">
+            <span className="badge-safe rounded-md px-2 py-1 tabular-nums">
               {kpi.walkIn} {t(locale, 'ownerDashboard', 'walkIn')}
             </span>
-            <span className="rounded-md bg-tint-sky px-2 py-1 tabular-nums text-[#004b8d]">
+            <span className="rounded-md border border-info/25 bg-tint-sky px-2 py-1 tabular-nums text-[#004b8d]">
               {kpi.online} {t(locale, 'ownerDashboard', 'online')}
             </span>
           </div>
         </div>
 
-        <div className="rounded-lg border border-hairline bg-canvas p-5">
-          <p className="flex items-center gap-2 text-sm text-steel">
-            <WalletCards size={16} />
+        <div className="ui-card p-5">
+          <p className="flex items-center gap-2 text-sm font-medium text-steel">
+            <WalletCards size={16} className="text-primary" />
             {t(locale, 'ownerDashboard', 'walletCash')}
           </p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums text-ink">
+          <p
+            className={`mt-2 text-2xl font-semibold tabular-nums ${
+              Number(kpi.walletTotal) < 0 ? 'text-[#9b1c1c]' : 'text-ink'
+            }`}
+          >
             {formatMoney(kpi.walletTotal)}
           </p>
-          <div className="mt-4 grid grid-cols-3 gap-2 text-xs text-steel">
+          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-hairline-soft pt-3 text-xs text-steel">
             <div>
               <p>{t(locale, 'ownerDashboard', 'kbzpay')}</p>
               <p className="mt-1 font-medium tabular-nums text-ink">
@@ -202,22 +225,22 @@ export default function DashboardClient({ data, locale }: Props) {
           </div>
         </div>
 
-        <div className="rounded-lg border border-hairline bg-canvas p-5">
-          <p className="flex items-center gap-2 text-sm text-steel">
-            <Boxes size={16} />
+        <div className="ui-card p-5">
+          <p className="flex items-center gap-2 text-sm font-medium text-steel">
+            <Boxes size={16} className="text-primary" />
             {t(locale, 'ownerDashboard', 'stockValuation')}
           </p>
           <p className="mt-2 text-2xl font-semibold tabular-nums text-ink">
             {formatMoney(kpi.stockValue)}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-md bg-surface px-2 py-1 tabular-nums text-steel">
+            <span className="badge-safe rounded-md px-2 py-1 tabular-nums">
               {kpi.stockPcs} {t(locale, 'ownerDashboard', 'pieces')}
             </span>
-            <span className="rounded-md bg-tint-peach px-2 py-1 tabular-nums text-[#793400]">
+            <span className="badge-warn rounded-md px-2 py-1 tabular-nums">
               {kpi.lowAlerts} {t(locale, 'ownerDashboard', 'lowCount')}
             </span>
-            <span className="rounded-md bg-tint-rose px-2 py-1 tabular-nums text-[#9b1c1c]">
+            <span className="badge-danger rounded-md px-2 py-1 tabular-nums">
               {kpi.outAlerts} {t(locale, 'ownerDashboard', 'outCount')}
             </span>
           </div>
@@ -225,7 +248,7 @@ export default function DashboardClient({ data, locale }: Props) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <section className="rounded-lg border border-hairline bg-canvas p-5">
+        <section className="ui-card p-5">
           <div>
             <h2 className="font-semibold text-ink">
               {t(locale, 'ownerDashboard', 'salesTrend')}
@@ -270,7 +293,7 @@ export default function DashboardClient({ data, locale }: Props) {
           )}
         </section>
 
-        <section className="rounded-lg border border-hairline bg-canvas p-5">
+        <section className="ui-card p-5">
           <h2 className="font-semibold text-ink">
             {t(locale, 'ownerDashboard', 'paymentMix')}
           </h2>
@@ -324,7 +347,7 @@ export default function DashboardClient({ data, locale }: Props) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-lg border border-hairline bg-canvas p-5">
+        <section className="ui-card p-5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 font-semibold text-ink">
@@ -401,7 +424,7 @@ export default function DashboardClient({ data, locale }: Props) {
           </div>
         </section>
 
-        <section className="rounded-lg border border-hairline bg-canvas p-5">
+        <section className="ui-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 font-semibold text-ink">
@@ -462,7 +485,7 @@ export default function DashboardClient({ data, locale }: Props) {
           {t(locale, 'ownerDashboard', 'recentActivity')}
         </h2>
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-lg border border-hairline bg-canvas p-5">
+          <div className="ui-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 font-semibold text-ink">
                 <ReceiptText size={17} />
@@ -523,7 +546,7 @@ export default function DashboardClient({ data, locale }: Props) {
             )}
           </div>
 
-          <div className="rounded-lg border border-hairline bg-canvas p-5">
+          <div className="ui-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 font-semibold text-ink">
                 <WalletCards size={17} />

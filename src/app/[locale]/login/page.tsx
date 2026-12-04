@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { loginAction } from '@/actions/auth.actions';
+import { AlertCircle, ShieldCheck } from 'lucide-react';
+import { LoginForm } from '@/components/auth/login-form';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,69 +33,69 @@ export default async function LoginPage({
     : '';
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface px-4 py-8">
-      <section className="w-full max-w-[420px] rounded-lg border border-hairline bg-canvas p-6 sm:p-8">
-        <div className="mb-8 flex items-start justify-between gap-3">
-          <div>
-            <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-md bg-primary text-lg font-semibold text-white">
-              G
+    <main className="flex min-h-screen items-center justify-center bg-surface px-4 py-10">
+      <section className="w-full max-w-[430px] overflow-hidden rounded-xl border border-hairline bg-canvas shadow-[0_12px_32px_rgba(10,21,48,0.06)]">
+        <div className="bg-gradient-to-br from-[#0a1530] to-[#162852] px-6 py-6 text-white sm:px-8">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-md bg-white/15 text-lg font-semibold text-white ring-1 ring-white/20">
+                G
+              </div>
+              <div>
+                <p className="text-xs text-white/75">{common('appName')}</p>
+                <h1 className="text-xl font-semibold leading-relaxed text-white">
+                  {t('title')}
+                </h1>
+              </div>
             </div>
-            <h1 className="text-2xl font-semibold leading-relaxed text-primary">
-              {t('title')}
-            </h1>
-            <p className="mt-1 text-sm leading-relaxed text-steel">
-              {t('subtitle')}
-            </p>
+            <Link
+              href={`/${otherLocale}/login${switchQuery}`}
+              className="inline-flex min-h-9 items-center rounded-md border border-white/25 bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/20"
+            >
+              {safeLocale === 'en' ? 'မြန်မာ' : 'EN'}
+            </Link>
           </div>
-          <Link
-            href={`/${otherLocale}/login${switchQuery}`}
-            className="inline-flex min-h-10 items-center rounded-md border border-hairline-strong px-3 text-xs font-medium text-charcoal hover:bg-surface"
-          >
-            {safeLocale === 'en' ? 'မြန်မာ' : 'EN'}
-          </Link>
+          <p className="mt-3 text-xs leading-relaxed text-white/75">
+            {t('subtitle')}
+          </p>
         </div>
 
-        {errorMessage ? (
-          <p className="mb-4 rounded-md bg-tint-rose px-3 py-2 text-sm text-error">
-            {errorMessage}
-          </p>
-        ) : null}
-
-        <form action={loginAction} className="space-y-4">
-          <input type="hidden" name="locale" value={safeLocale} />
-          {query.next ? (
-            <input type="hidden" name="next" value={query.next} />
+        <div className="p-6 sm:p-8">
+          {errorMessage ? (
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-2.5 rounded-md border border-error/25 bg-tint-rose px-3.5 py-2.5 text-sm text-[#9b1c1c]"
+            >
+              <AlertCircle size={17} className="mt-0.5 shrink-0 text-error" />
+              <span>{errorMessage}</span>
+            </div>
           ) : null}
-          <label className="block text-sm font-medium leading-relaxed">
-            {t('email')}
-            <input
-              required
-              name="email"
-              type="email"
-              autoComplete="email"
-              className="mt-1.5 h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-            />
-          </label>
-          <label className="block text-sm font-medium leading-relaxed">
-            {t('password')}
-            <input
-              required
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              className="mt-1.5 h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-            />
-          </label>
-          <button
-            className="mt-2 min-h-11 w-full rounded-md bg-primary px-4 py-2 text-sm font-medium leading-relaxed text-white hover:bg-primary-hover"
-            type="submit"
-          >
-            {t('submit')}
-          </button>
-        </form>
-        <p className="mt-8 text-center text-xs text-steel">
-          {common('appName')}
-        </p>
+
+          <LoginForm
+            locale={safeLocale}
+            nextPath={query.next}
+            labels={{
+              email: t('email'),
+              password: t('password'),
+              submit: t('submit'),
+              signingIn:
+                safeLocale === 'mm' ? 'ဝင်ရောက်နေသည်…' : 'Signing in…',
+              showPassword:
+                safeLocale === 'mm' ? 'စကားဝှက်ပြမည်' : 'Show password',
+              hidePassword:
+                safeLocale === 'mm' ? 'စကားဝှက်ဖွက်မည်' : 'Hide password',
+            }}
+          />
+
+          <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-hairline-soft pt-5 text-xs text-steel">
+            <ShieldCheck size={14} className="text-[#0e6b22]" />
+            <span>
+              {safeLocale === 'mm'
+                ? 'လုံခြုံသော ဝန်ထမ်းနှင့် ပိုင်ရှင် ဝင်ရောက်မှု'
+                : 'Secure role-based workspace access'}
+            </span>
+          </div>
+        </div>
       </section>
     </main>
   );

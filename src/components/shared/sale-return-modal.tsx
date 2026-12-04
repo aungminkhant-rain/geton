@@ -7,6 +7,7 @@ type Sale = {
   id: string;
   invoiceNo: string;
   paidAmount: string;
+  refundableBalance?: string;
   items: Array<{
     variantId: string;
     itemCode: string;
@@ -84,7 +85,8 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
   const [price, setPrice] = useState(
     variants.find((v) => v.variantId === replacement)?.defaultPrice ?? '0',
   );
-  const [refund, setRefund] = useState(sale.paidAmount);
+  const maxRefundable = sale.refundableBalance ?? sale.paidAmount;
+  const [refund, setRefund] = useState(maxRefundable);
   const [method, setMethod] = useState<'CASH' | 'KBZPAY' | 'AYAPAY'>('CASH');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -158,8 +160,10 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
           <button
             type="button"
             onClick={() => setMode('REFUND')}
-            className={`min-h-11 flex-1 rounded-md text-sm ${
-              mode === 'REFUND' ? 'bg-primary text-white' : 'border border-hairline-strong'
+            className={`min-h-11 flex-1 rounded-md text-sm font-medium transition ${
+              mode === 'REFUND'
+                ? 'bg-error text-white'
+                : 'border border-hairline-strong text-charcoal hover:bg-surface'
             }`}
           >
             {t.refund}
@@ -167,8 +171,10 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
           <button
             type="button"
             onClick={() => setMode('EXCHANGE')}
-            className={`min-h-11 flex-1 rounded-md text-sm ${
-              mode === 'EXCHANGE' ? 'bg-primary text-white' : 'border border-hairline-strong'
+            className={`min-h-11 flex-1 rounded-md text-sm font-medium transition ${
+              mode === 'EXCHANGE'
+                ? 'bg-primary text-white'
+                : 'border border-hairline-strong text-charcoal hover:bg-surface'
             }`}
           >
             {t.exchange}
@@ -276,7 +282,7 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
                 onChange={(event) => setRefund(event.target.value)}
                 type="number"
                 min="1"
-                max={sale.paidAmount}
+                max={maxRefundable}
                 className="mt-1 h-11 w-full rounded-md border border-hairline-strong bg-canvas px-3 text-sm tabular-nums"
               />
             </label>
@@ -305,7 +311,9 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
           type="button"
           disabled={pending || !returned}
           onClick={submit}
-          className="mt-4 min-h-12 w-full rounded-md bg-primary text-sm font-medium text-white disabled:bg-hairline disabled:text-steel"
+          className={`mt-4 min-h-12 w-full rounded-md text-sm font-medium text-white transition disabled:bg-hairline disabled:text-steel ${
+            mode === 'REFUND' ? 'bg-error hover:bg-[#c92a2a]' : 'bg-primary hover:bg-primary-hover'
+          }`}
         >
           {pending ? t.saving : t.confirm}
         </button>

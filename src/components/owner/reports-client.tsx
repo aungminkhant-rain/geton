@@ -72,18 +72,18 @@ function StatCard({
 }) {
   return (
     <div
-      className={`rounded-lg border p-4 ${
+      className={
         navy
-          ? 'border-primary bg-primary text-white'
-          : 'border-hairline bg-canvas text-ink'
-      }`}
+          ? 'ui-hero-card p-4'
+          : 'ui-card p-4 text-ink'
+      }
     >
-      <p className={`text-sm ${navy ? 'text-white/70' : 'text-steel'}`}>
+      <p className={`text-xs font-medium ${navy ? 'text-white/75' : 'text-steel'}`}>
         {label}
       </p>
       <p className="mt-2 text-xl font-semibold tabular-nums">{value}</p>
       {hint ? (
-        <p className={`mt-2 text-xs ${navy ? 'text-white/70' : 'text-steel'}`}>
+        <p className={`mt-2 text-xs ${navy ? 'text-white/75' : 'text-steel'}`}>
           {hint}
         </p>
       ) : null}
@@ -94,10 +94,8 @@ function StatCard({
 function LockedBadge({ locked, label }: { locked: boolean; label: string }) {
   return (
     <span
-      className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${
-        locked
-          ? 'bg-tint-cream text-charcoal'
-          : 'bg-tint-peach text-[#793400]'
+      className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${
+        locked ? 'badge-safe' : 'badge-warn'
       }`}
     >
       {label}

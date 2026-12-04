@@ -329,6 +329,7 @@ function getAdminSections(locale: 'en' | 'mm'): Section[] {
           'လက်ဖြင့်ထည့်ထားသော မှတ်တမ်း (MANUAL) များကို ငွေစာရင်းတွင် တိုက်ရိုက် ပြင်/ဖျက် နိုင်ပြီး လက်ကျန်ငွေ (Running Balance) အားလုံးကို စနစ်က အလိုအလျောက် ပြန်တွက်ပေးပါသည်။',
           'Cash မှ KBZPay သို့ ငွေလွှဲခြင်းကဲ့သို့ အကောင့်အချင်းချင်းပြောင်းရန် "အကောင့်ပြောင်းမည်" (Transfer) ကို သုံးပါ။',
           'ဆိုင်အသုံးစရိတ်စာမျက်နှာတွင် အသုံးစရိတ်များနှင့် အမျိုးအစားများကို ထည့်/ပြင်/ဖျက် နိုင်ပါသည်။ ကိုယ်ပိုင်သုံးငွေအတွက် "ပိုင်ရှင်ထုတ်ယူငွေ" (Owner Drawing) ကို အမှန်ခြစ်ထားပါက ဆိုင်၏ အရှုံးအမြတ် (P&L) မှ ဖယ်ထုတ်တွက်ပေးပါမည်။',
+          'မှားယွင်းထည့်မိသော အရောင်းရှိပါက ပိုင်ရှင်အကောင့်ဖြင့် POS ပြေစာ သို့မဟုတ် အော်ဒါအသေးစိတ်ထဲမှ "အရောင်းဖျက်မည်" (Delete Sale) ကိုနှိပ်၍ စတော့နှင့် ငွေစာရင်းလက်ကျန်အားလုံးကို အလိုအလျောက် ပြန်လည်ပြင်ဆင်နိုင်ပါသည်။',
         ],
       },
       {
@@ -406,6 +407,7 @@ function getAdminSections(locale: 'en' | 'mm'): Section[] {
         'Manual ledger entries (MANUAL) can be edited or deleted directly; running balances for the affected accounts recalculate chronologically.',
         'Use "Transfer" to move funds between Cash, KBZPay, and AYA Pay without distorting sales or profit.',
         'In Shop Expenses, record/edit/delete expenses and manage categories. Mark personal withdrawals as "Owner drawing" so they are excluded from operating expenses in P&L.',
+        'To remove an accidental or test sale without touching the database, open it in POS Recent Sales or Orders and click "Delete Sale" (Owner only)—it restores stock, deletes wallet entries, and recalculates all account balances automatically.',
       ],
     },
     {

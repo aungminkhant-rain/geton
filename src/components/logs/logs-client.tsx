@@ -192,8 +192,8 @@ export function LogsClient({ rows, locale }: Props) {
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
-          <div className="w-full max-w-xl rounded-t-xl bg-canvas p-5 sm:rounded-lg">
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/35 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-t-xl bg-canvas p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-lg sm:pb-5">
             <div className="flex justify-between">
               <h2 className="font-semibold text-primary">{t.details}</h2>
               <button

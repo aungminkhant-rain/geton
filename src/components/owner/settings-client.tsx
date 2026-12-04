@@ -93,7 +93,11 @@ export default function SettingsClient({ data, locale }: Props) {
         address: branchAddress,
         phone: branchPhone,
       })
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setSuccess(label('branchUpdated'));
           router.refresh();
         })
@@ -110,7 +114,11 @@ export default function SettingsClient({ data, locale }: Props) {
         address: String(formData.get('address') ?? ''),
         phone: String(formData.get('phone') ?? ''),
       })
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setCreateOpen(false);
           setSuccess(label('branchCreated'));
           router.refresh();
@@ -123,7 +131,11 @@ export default function SettingsClient({ data, locale }: Props) {
     clearMessages();
     startTransition(() => {
       switchActiveBranch({ branchId })
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setSuccess(label('branchSwitched'));
           router.refresh();
         })
@@ -145,7 +157,11 @@ export default function SettingsClient({ data, locale }: Props) {
           String(formData.get('preferredLang')) === 'en' ? 'en' : 'mm',
         isActive: activeValue === 'true' || activeValue === 'on',
       })
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setEditing(null);
           setSuccess(label('userUpdated'));
           router.refresh();
@@ -158,7 +174,11 @@ export default function SettingsClient({ data, locale }: Props) {
     clearMessages();
     startTransition(() => {
       updatePreferredLanguage({ preferredLang: language })
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setSuccess(label('languageSaved'));
           router.refresh();
         })

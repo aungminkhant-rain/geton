@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   Check,
   ClipboardCopy,
   PauseCircle,
@@ -17,7 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { checkoutSale, splitCoatSet } from '@/actions/sales.actions';
+import { checkoutSale, deleteSale, splitCoatSet } from '@/actions/sales.actions';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
 import { cleanNumericInput } from '@/lib/number-input';
@@ -119,6 +120,13 @@ const text = {
     overpaidError: 'Payments exceed grand total',
     discountError: 'Discount exceeds subtotal',
     busy: 'Processing…',
+    deleteSale: 'Delete Sale',
+    deleting: 'Deleting…',
+    deleteSaleTitle: 'Delete this sale permanently?',
+    deleteSaleBody:
+      'This restores stock quantities, removes Cash/KBZPay/AYAPay wallet entries for this invoice, and recalculates all account balances automatically.',
+    saleDeleted: 'Sale deleted and stock/wallets restored.',
+    cancel: 'Cancel',
   },
   mm: {
     pos: 'အရောင်း POS',
@@ -193,6 +201,13 @@ const text = {
     overpaidError: 'ပေးငွေသည် ကျသင့်ငွေထက် ကျော်လွန်နေသည်',
     discountError: 'လျှော့ဈေးသည် စုစုပေါင်းထက် ကျော်လွန်နေသည်',
     busy: 'လုပ်ဆောင်နေသည်…',
+    deleteSale: 'အရောင်းဖျက်မည်',
+    deleting: 'ဖျက်နေသည်…',
+    deleteSaleTitle: 'ဤအရောင်းကို အပြီးဖျက်မည်လား?',
+    deleteSaleBody:
+      'စတော့အရေအတွက်ကို ပြန်ထည့်ပေးမည်၊ Cash/KBZPay/AYAPay ငွေစာရင်းမှ ဖယ်ရှားပေးမည်ဖြစ်ပြီး လက်ကျန်ငွေအားလုံးကို အလိုအလျောက် ပြန်တွက်ပေးပါမည်။',
+    saleDeleted: 'အရောင်းဖျက်ပြီး စတော့နှင့် ငွေစာရင်း ပြန်လည်ပြင်ဆင်ပြီးပါပြီ။',
+    cancel: 'မလုပ်တော့ပါ',
   },
 } as const;
 
@@ -616,7 +631,7 @@ export function PosClient({ data, locale }: Props) {
     setBusy(true);
     setError('');
     try {
-      const result = await checkoutSale({
+      const res = await checkoutSale({
         channel,
         lines: cart.map((line) => ({
           variantId: line.variant.variantId,
@@ -632,8 +647,12 @@ export function PosClient({ data, locale }: Props) {
         customerPhone: phone,
         customerAddress: address,
         isCod: cod,
-        saleDate: new Date(),
       });
+      if (!res.ok || !res.data) {
+        setError(!res.ok ? res.error : 'Checkout failed');
+        return;
+      }
+      const result = res.data;
       const methods = payments
         .filter((payment) => Number(payment.amount) > 0)
         .map((payment) => payment.method);
@@ -683,7 +702,11 @@ export function PosClient({ data, locale }: Props) {
     splitLock.current = true;
     startSplit(() => {
       splitCoatSet({ variantId: variant.variantId, pcs: 1 })
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           notify(`${variant.itemCode} · ${t.split}`, 'mint');
           router.refresh();
         })
@@ -988,12 +1011,18 @@ export function PosClient({ data, locale }: Props) {
           sale={receipt}
           branch={data.branch}
           cashier={data.cashierName}
+          canDelete={data.role === 'OWNER'}
           t={t}
           locale={locale}
           onClose={() => setReceipt(null)}
           onReturn={() => {
             setReceipt(null);
             setReturnSale(receipt);
+          }}
+          onDeleted={() => {
+            setReceipt(null);
+            notify(t.saleDeleted, 'mint');
+            router.refresh();
           }}
           onCopied={() => notify(t.copied, 'mint')}
           onCopyFailed={() => notify(t.copyFailed, 'rose')}
@@ -1570,24 +1599,31 @@ function ReceiptModal({
   sale,
   branch,
   cashier,
+  canDelete,
   t,
   locale,
   onClose,
   onReturn,
+  onDeleted,
   onCopied,
   onCopyFailed,
 }: {
   sale: PosSale;
   branch: { name: string; address: string; phone: string };
   cashier: string;
+  canDelete: boolean;
   t: Copy;
   locale: 'en' | 'mm';
   onClose: () => void;
   onReturn: () => void;
+  onDeleted: () => void;
   onCopied: () => void;
   onCopyFailed: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
     document.body.classList.add('printing-receipt');
@@ -1602,6 +1638,26 @@ function ReceiptModal({
       window.setTimeout(() => setCopied(false), 2000);
     } else {
       onCopyFailed();
+    }
+  };
+
+  const handleDelete = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const res = await deleteSale(sale.id);
+      if (!res.ok) {
+        setDeleteError(res.error);
+        return;
+      }
+      onDeleted();
+    } catch (reason) {
+      setDeleteError(
+        reason instanceof Error ? reason.message : 'Unable to delete sale',
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -1712,7 +1768,7 @@ function ReceiptModal({
           {t.print}
         </button>
       </div>
-      <div className="app-chrome mt-2 flex gap-2">
+      <div className="app-chrome mt-2 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={onReturn}
@@ -1721,6 +1777,19 @@ function ReceiptModal({
           <ReceiptText size={16} />
           {locale === 'mm' ? 'ပြန်လဲ / ငွေပြန်' : 'Exchange / Refund'}
         </button>
+        {canDelete ? (
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError('');
+              setConfirmDelete((value) => !value);
+            }}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-error/30 bg-canvas px-3.5 text-sm font-medium text-[#9b1c1c] transition hover:bg-tint-rose"
+          >
+            <Trash2 size={15} />
+            {t.deleteSale}
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onClose}
@@ -1730,6 +1799,44 @@ function ReceiptModal({
           {t.close}
         </button>
       </div>
+
+      {canDelete && confirmDelete ? (
+        <div className="app-chrome mt-3 space-y-3 rounded-lg border border-error/30 bg-tint-rose/60 p-3.5">
+          <div className="flex items-start gap-2.5 text-[#9b1c1c]">
+            <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+            <div className="text-xs leading-relaxed">
+              <p className="text-sm font-semibold">{t.deleteSaleTitle}</p>
+              <p className="mt-1 text-[#7f1d1d]">{t.deleteSaleBody}</p>
+            </div>
+          </div>
+          {deleteError ? (
+            <p className="rounded-md border border-error/30 bg-canvas px-3 py-2 text-xs font-medium text-[#9b1c1c]">
+              {deleteError}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmDelete(false);
+                setDeleteError('');
+              }}
+              className="min-h-10 rounded-md border border-hairline-strong bg-canvas px-3.5 text-xs font-medium text-charcoal"
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void handleDelete()}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-error px-4 text-xs font-medium text-white transition hover:bg-[#c92a2a] disabled:opacity-60"
+            >
+              <Trash2 size={14} />
+              {deleting ? t.deleting : t.deleteSale}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </Modal>
   );
 }

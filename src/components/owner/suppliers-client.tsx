@@ -226,7 +226,11 @@ export default function SuppliersClient({ data, locale }: Props) {
     });
     startTransition(() => {
       void action
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setModal(null);
           setLines([]);
           router.refresh();
@@ -255,7 +259,11 @@ export default function SuppliersClient({ data, locale }: Props) {
       : createSupplier(payload);
     startTransition(() => {
       void action
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setModal(null);
           setSupplier(null);
           router.refresh();
@@ -305,7 +313,11 @@ export default function SuppliersClient({ data, locale }: Props) {
         method: String(fd.get('method')) as 'CASH' | 'KBZPAY' | 'AYAPAY',
         note: String(fd.get('note') || ''),
       })
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setModal(null);
           setSelected(null);
           router.refresh();

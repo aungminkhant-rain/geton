@@ -53,23 +53,16 @@ export async function assertOpenPeriod(
   }
 }
 
-async function getPreviousBalance(
+async function getLatestLedgerRow(
   tx: Prisma.TransactionClient,
   branchId: string,
   account: PaymentMethod,
-  normalizedDate: Date,
-): Promise<Prisma.Decimal> {
-  const latest = await tx.paymentLedger.findFirst({
+): Promise<{ runningBalance: Prisma.Decimal; entryDate: Date } | null> {
+  return tx.paymentLedger.findFirst({
     where: { branchId, account },
     orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     select: { runningBalance: true, entryDate: true },
   });
-  if (latest && toUtcDateOnly(latest.entryDate) > normalizedDate) {
-    throw new Error(
-      'Backdated entries are not allowed after a later ledger entry',
-    );
-  }
-  return latest?.runningBalance ?? new Prisma.Decimal(0);
 }
 
 export type PostLedgerInput = {
@@ -86,6 +79,8 @@ export type PostLedgerInput = {
 /**
  * Atomically appends a chronological entry to `payment_ledgers` inside an
  * existing Prisma transaction. Never exposed as a Server Action.
+ * If the entry is backdated into an open period before a later entry,
+ * running balances for that account are recalculated in a single SQL query.
  */
 export async function postLedgerEntry(
   tx: Prisma.TransactionClient,
@@ -94,12 +89,10 @@ export async function postLedgerEntry(
   data: PostLedgerInput,
 ): Promise<void> {
   const normalizedDate = toUtcDateOnly(data.entryDate);
-  const previous = await getPreviousBalance(
-    tx,
-    branchId,
-    data.account,
-    normalizedDate,
-  );
+  const latest = await getLatestLedgerRow(tx, branchId, data.account);
+  const isBackdated =
+    latest !== null && toUtcDateOnly(latest.entryDate) > normalizedDate;
+  const previous = latest?.runningBalance ?? new Prisma.Decimal(0);
   const runningBalance = nextRunningBalance(
     previous,
     data.amount,
@@ -120,39 +113,38 @@ export async function postLedgerEntry(
       createdById: userId,
     },
   });
+  if (isBackdated) {
+    await recalculateAccountBalances(tx, branchId, data.account);
+  }
 }
 
 /**
  * Recomputes chronological running balances for a branch payment account
- * inside an existing transaction (used after editing/deleting manual or
- * expense ledger rows so every subsequent running balance stays exact).
+ * in a single PostgreSQL window-function UPDATE inside an existing transaction.
  */
 export async function recalculateAccountBalances(
   tx: Prisma.TransactionClient,
   branchId: string,
   account: PaymentMethod,
 ): Promise<void> {
-  const rows = await tx.paymentLedger.findMany({
-    where: { branchId, account },
-    orderBy: [{ entryDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-    select: {
-      id: true,
-      inAmount: true,
-      outAmount: true,
-      runningBalance: true,
-    },
-  });
-
-  let running = new Prisma.Decimal(0);
-  for (const row of rows) {
-    running = running.add(row.inAmount).sub(row.outAmount);
-    if (!running.eq(row.runningBalance)) {
-      await tx.paymentLedger.update({
-        where: { id: row.id },
-        data: { runningBalance: running },
-      });
-    }
-  }
+  await tx.$executeRaw`
+    WITH recalculated AS (
+      SELECT
+        id,
+        SUM(in_amount - out_amount) OVER (
+          PARTITION BY branch_id, account
+          ORDER BY entry_date ASC, created_at ASC, id ASC
+        ) AS new_balance
+      FROM payment_ledgers
+      WHERE branch_id = ${branchId}::uuid
+        AND account = ${account}::"PaymentMethod"
+    )
+    UPDATE payment_ledgers pl
+    SET running_balance = r.new_balance
+    FROM recalculated r
+    WHERE pl.id = r.id
+      AND pl.running_balance IS DISTINCT FROM r.new_balance
+  `;
 }
 
 /**

@@ -117,7 +117,6 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
     processSaleReturn({
       saleId: sale.id,
       type: mode,
-      returnDate: new Date(),
       returnedItems: [{ variantId: returned, pcs: Number(qty) }],
       replacementItems:
         mode === 'EXCHANGE' ? [{ variantId: replacement, pcs: Number(replacementQty) }] : [],
@@ -128,7 +127,13 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
       reason:
         reason.trim() || (mode === 'EXCHANGE' ? t.reasonExchange : t.reasonRefund),
     })
-      .then(onClose)
+      .then((res) => {
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        onClose();
+      })
       .catch((reason: unknown) => {
         setError(reason instanceof Error ? reason.message : 'Unable to process return');
       })
@@ -139,8 +144,8 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-xl bg-canvas p-5 sm:rounded-lg">
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-primary/35 backdrop-blur-[1px] sm:items-center sm:p-4">
+      <div className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-t-xl bg-canvas p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-lg sm:pb-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-mono text-xs">{sale.invoiceNo}</p>

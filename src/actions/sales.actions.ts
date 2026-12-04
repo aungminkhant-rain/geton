@@ -12,7 +12,7 @@ import {
   MovementType,
 } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
-import { requireUser } from '@/lib/auth';
+import { assertOwner, requireOwner, requireUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import {
   lineProfit,
@@ -26,9 +26,27 @@ import {
   assertOpenPeriod,
   getStoreTodayUtc,
   postLedgerEntry,
+  recalculateAccountBalances,
   toUtcDateOnly,
   withUniqueRetry,
 } from '@/lib/ledger';
+
+export type SalesActionResult<T = void> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string };
+
+function formatError(error: unknown): string {
+  if (error instanceof z.ZodError) {
+    return error.issues[0]?.message ?? 'Invalid input values.';
+  }
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === 'P2002') return 'A duplicate invoice number occurred. Please retry.';
+    if (error.code === 'P2025') return 'Record not found.';
+    if (error.code === 'P2028') return 'Request timed out. Please try again.';
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return 'Unable to complete action. Please try again.';
+}
 
 const paymentSchema = z.object({
   method: z.enum(['KBZPAY', 'AYAPAY', 'CASH']),
@@ -53,7 +71,7 @@ const checkoutSchema = z.object({
   customerPhone: z.string().trim().max(40),
   customerAddress: z.string().trim().max(500),
   isCod: z.boolean(),
-  saleDate: z.coerce.date(),
+  saleDate: z.coerce.date().optional(),
 });
 
 const splitSchema = z.object({
@@ -64,14 +82,14 @@ const splitSchema = z.object({
 const deliveryStatusSchema = z.object({
   saleId: z.string().uuid(),
   status: z.enum(['SHIPPED', 'DELIVERED', 'CANCELLED_RETURNED']),
-  actionDate: z.coerce.date(),
+  actionDate: z.coerce.date().optional(),
 });
 
 const recordPaymentSchema = z.object({
   saleId: z.string().uuid(),
   amount: z.coerce.number().positive().finite(),
   method: z.enum(['KBZPAY', 'AYAPAY', 'CASH']),
-  paymentDate: z.coerce.date(),
+  paymentDate: z.coerce.date().optional(),
   note: z.string().trim().max(240).optional(),
 });
 
@@ -83,7 +101,7 @@ const returnItemSchema = z.object({
 const saleReturnSchema = z.object({
   saleId: z.string().uuid(),
   type: z.enum(['EXCHANGE', 'REFUND']),
-  returnDate: z.coerce.date(),
+  returnDate: z.coerce.date().optional(),
   returnedItems: z.array(returnItemSchema).min(1),
   replacementItems: z.array(returnItemSchema).default([]),
   replacementPrices: z
@@ -140,13 +158,16 @@ function revalidateSalesViews(): void {
 
 export async function checkoutSale(
   input: z.input<typeof checkoutSchema>,
-): Promise<{ saleId: string; invoiceNo: string }> {
+): Promise<SalesActionResult<{ saleId: string; invoiceNo: string }>> {
   const user = await requireUser();
-  const data = checkoutSchema.parse(input);
-  const saleDate = toUtcDateOnly(data.saleDate);
+  try {
+    const data = checkoutSchema.parse(input);
+    const saleDate = data.saleDate
+      ? toUtcDateOnly(data.saleDate)
+      : getStoreTodayUtc();
 
-  const result = await withUniqueRetry(() =>
-    prisma.$transaction(async (tx) => {
+    const result = await withUniqueRetry(() =>
+      prisma.$transaction(async (tx) => {
       await assertOpenPeriod(tx, user.branchId, saleDate);
 
       const requestedQtyByVariant = new Map<string, number>();
@@ -373,19 +394,23 @@ export async function checkoutSale(
 
       return { saleId: sale.id, invoiceNo };
     }, TX_OPTIONS),
-  );
+    );
 
-  revalidateSalesViews();
-  return result;
+    revalidateSalesViews();
+    return { ok: true, data: result };
+  } catch (error) {
+    return { ok: false, error: formatError(error) };
+  }
 }
 
 export async function splitCoatSet(
   input: z.input<typeof splitSchema>,
-): Promise<void> {
+): Promise<SalesActionResult> {
   const user = await requireUser();
-  const data = splitSchema.parse(input);
+  try {
+    const data = splitSchema.parse(input);
 
-  await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
     await assertOpenPeriod(tx, user.branchId, getStoreTodayUtc());
 
     const setStock = await tx.branchStock.findUnique({
@@ -540,17 +565,24 @@ export async function splitCoatSet(
     });
   }, TX_OPTIONS);
 
-  revalidateSalesViews();
+    revalidateSalesViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatError(error) };
+  }
 }
 
 export async function updateDeliveryStatus(
   input: z.input<typeof deliveryStatusSchema>,
-): Promise<void> {
+): Promise<SalesActionResult> {
   const user = await requireUser();
-  const data = deliveryStatusSchema.parse(input);
-  const actionDate = toUtcDateOnly(data.actionDate);
+  try {
+    const data = deliveryStatusSchema.parse(input);
+    const actionDate = data.actionDate
+      ? toUtcDateOnly(data.actionDate)
+      : getStoreTodayUtc();
 
-  await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
     await assertOpenPeriod(tx, user.branchId, actionDate);
 
     const sale = await tx.sale.findFirst({
@@ -647,17 +679,24 @@ export async function updateDeliveryStatus(
     });
   }, TX_OPTIONS);
 
-  revalidateSalesViews();
+    revalidateSalesViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatError(error) };
+  }
 }
 
 export async function recordSalePayment(
   input: z.input<typeof recordPaymentSchema>,
-): Promise<void> {
+): Promise<SalesActionResult> {
   const user = await requireUser();
-  const data = recordPaymentSchema.parse(input);
-  const paymentDate = toUtcDateOnly(data.paymentDate);
+  try {
+    const data = recordPaymentSchema.parse(input);
+    const paymentDate = data.paymentDate
+      ? toUtcDateOnly(data.paymentDate)
+      : getStoreTodayUtc();
 
-  await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
     await assertOpenPeriod(tx, user.branchId, paymentDate);
 
     const sale = await tx.sale.findFirst({
@@ -739,17 +778,24 @@ export async function recordSalePayment(
     });
   }, TX_OPTIONS);
 
-  revalidateSalesViews();
+    revalidateSalesViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatError(error) };
+  }
 }
 
 export async function processSaleReturn(
   input: z.input<typeof saleReturnSchema>,
-): Promise<void> {
+): Promise<SalesActionResult> {
   const user = await requireUser();
-  const data = saleReturnSchema.parse(input);
-  const returnDate = toUtcDateOnly(data.returnDate);
+  try {
+    const data = saleReturnSchema.parse(input);
+    const returnDate = data.returnDate
+      ? toUtcDateOnly(data.returnDate)
+      : getStoreTodayUtc();
 
-  await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
     await assertOpenPeriod(tx, user.branchId, returnDate);
 
     const sale = await tx.sale.findFirst({
@@ -990,6 +1036,10 @@ export async function processSaleReturn(
         referenceId: saleReturn.id,
         subject: `Exchange top-up ${sale.invoiceNo}`,
       });
+      await tx.sale.update({
+        where: { id: sale.id },
+        data: { paidAmount: { increment: diff } },
+      });
     }
 
     if (refundAmount.gt(0)) {
@@ -1030,5 +1080,115 @@ export async function processSaleReturn(
     });
   }, TX_OPTIONS);
 
-  revalidateSalesViews();
+    revalidateSalesViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatError(error) };
+  }
+}
+
+/**
+ * Owner-only safe deletion for accidental/test sales inside an open period.
+ * Atomically restores inventory, cleans up stock movements and wallet ledger
+ * entries, recalculates running balances, and writes an immutable audit log.
+ */
+export async function deleteSale(saleId: string): Promise<SalesActionResult> {
+  const user = await requireOwner();
+  try {
+    assertOwner(user);
+    const id = z.string().uuid().parse(saleId);
+
+    await prisma.$transaction(async (tx) => {
+      const sale = await tx.sale.findFirst({
+        where: { id, branchId: user.branchId },
+        include: {
+          items: true,
+          payments: true,
+          returns: { select: { id: true } },
+        },
+      });
+      if (!sale) fail('Sale not found');
+      if (sale.returns.length > 0) {
+        fail('Cannot delete a sale that already has exchanges or refunds');
+      }
+
+      await assertOpenPeriod(tx, user.branchId, sale.saleDate);
+      for (const payment of sale.payments) {
+        await assertOpenPeriod(tx, user.branchId, payment.paymentDate);
+      }
+
+      // Restore deducted stock unless the order was already cancelled/returned.
+      if (sale.deliveryStatus !== DeliveryStatus.CANCELLED_RETURNED) {
+        const qtyByVariant = new Map<string, number>();
+        for (const item of sale.items) {
+          qtyByVariant.set(
+            item.variantId,
+            (qtyByVariant.get(item.variantId) ?? 0) + item.pcs,
+          );
+        }
+        for (const [variantId, pcs] of qtyByVariant) {
+          await tx.branchStock.updateMany({
+            where: { branchId: user.branchId, variantId },
+            data: { currentPcs: { increment: pcs } },
+          });
+        }
+      }
+
+      await tx.stockMovement.deleteMany({
+        where: {
+          branchId: user.branchId,
+          referenceId: sale.id,
+          referenceType: { in: ['SALE', 'ORDER_DELIVERY_RETURN'] },
+        },
+      });
+
+      const ledgerRows = await tx.paymentLedger.findMany({
+        where: {
+          branchId: user.branchId,
+          referenceId: sale.id,
+          sourceType: { in: [LedgerSource.SALE, LedgerSource.SALE_PAYMENT] },
+        },
+        select: { id: true, account: true },
+      });
+      const affectedAccounts = Array.from(
+        new Set(ledgerRows.map((row) => row.account)),
+      );
+
+      if (ledgerRows.length > 0) {
+        await tx.paymentLedger.deleteMany({
+          where: { id: { in: ledgerRows.map((row) => row.id) } },
+        });
+        for (const account of affectedAccounts) {
+          await recalculateAccountBalances(tx, user.branchId, account);
+        }
+      }
+
+      await tx.salePayment.deleteMany({ where: { saleId: sale.id } });
+      await tx.saleItem.deleteMany({ where: { saleId: sale.id } });
+      await tx.sale.delete({ where: { id: sale.id } });
+
+      await logSystemEvent(tx, {
+        branchId: user.branchId,
+        actorUserId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'SALE_DELETED',
+        entityType: 'SALE',
+        entityId: sale.id,
+        summary: `Deleted sale ${sale.invoiceNo} (${sale.grandTotal.toString()} MMK) and restored stock & wallets`,
+        metadata: {
+          invoiceNo: sale.invoiceNo,
+          grandTotal: sale.grandTotal.toString(),
+          paidAmount: sale.paidAmount.toString(),
+          restoredItems: sale.items.length,
+          affectedAccounts,
+        },
+      });
+    }, TX_OPTIONS);
+
+    revalidateSalesViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatError(error) };
+  }
 }

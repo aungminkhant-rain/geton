@@ -73,6 +73,7 @@ Welcome to the official operational handbook for **Get On Fashion Store** (Bilin
 ### Payment Ledger & Shop Expenses (`/owner/ledger`, `/owner/expenses`)
 - **Automatic Posting:** Sales, COD/credit collections, refunds, and supplier payments post automatically to **KBZPay**, **AYA Pay**, and **Cash**.
 - **Manual Entries & Transfers:** Record manual inflows/outflows or transfer funds between accounts. Manual entries (`MANUAL`) can be edited or deleted directly—account running balances recalculate automatically.
+- **Deleting Accidental Sales (Owner only):** Open any sale without returns in POS Recent Sales or Orders and click **Delete Sale** to atomically restore stock, remove Cash/KBZPay/AYA Pay ledger rows, recalculate running balances, and log `SALE_DELETED`.
 - **Shop Expenses vs Owner Drawings:** Record, edit, or delete shop expenses and categories. Check **Owner Drawing** on personal withdrawal categories so they are excluded from operating expenses in P&L.
 
 ### Monthly Closing & Reports (`/owner/closing`, `/owner/reports`)

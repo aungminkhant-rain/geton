@@ -3,18 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   Check,
   ClipboardCopy,
   ClipboardList,
   PackageCheck,
   RotateCcw,
   Search,
+  Trash2,
   Truck,
   X,
 } from 'lucide-react';
 import {
+  deleteSale,
   recordSalePayment,
   updateDeliveryStatus,
+  type SalesActionResult,
 } from '@/actions/sales.actions';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
@@ -72,6 +76,12 @@ const copy = {
     pcs: 'Pcs',
     busy: 'Processing…',
     reason: 'Reason',
+    deleteSale: 'Delete Sale',
+    deleting: 'Deleting…',
+    deleteSaleTitle: 'Delete this sale permanently?',
+    deleteSaleBody:
+      'Restores inventory, removes Cash/KBZPay/AYAPay wallet entries for this order, and recalculates account running balances.',
+    cancel: 'Cancel',
   },
   mm: {
     title: 'အွန်လိုင်းနှင့် အိမ်အရောက်ငွေချေ အော်ဒါများ',
@@ -120,6 +130,12 @@ const copy = {
     pcs: 'အရေအတွက်',
     busy: 'လုပ်ဆောင်နေသည်…',
     reason: 'အကြောင်းရင်း',
+    deleteSale: 'အရောင်းဖျက်မည်',
+    deleting: 'ဖျက်နေသည်…',
+    deleteSaleTitle: 'ဤအရောင်းကို အပြီးဖျက်မည်လား?',
+    deleteSaleBody:
+      'စတော့အရေအတွက်ကို ပြန်ထည့်ပေးမည်၊ Cash/KBZPay/AYAPay ငွေစာရင်းမှ ဖယ်ရှားပေးမည်ဖြစ်ပြီး လက်ကျန်ငွေအားလုံးကို ပြန်တွက်ပေးပါမည်။',
+    cancel: 'မလုပ်တော့ပါ',
   },
 } as const;
 
@@ -257,6 +273,7 @@ export default function OrdersClient({ data, locale }: Props) {
   const [selected, setSelected] = useState<OrderDto | null>(null);
   const [returnSale, setReturnSale] = useState<OrderDto | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<PayMethod>('CASH');
   const [note, setNote] = useState('');
@@ -268,6 +285,8 @@ export default function OrdersClient({ data, locale }: Props) {
   useEffect(() => {
     setCopied(false);
     setPaymentOpen(false);
+    setConfirmDelete(false);
+    setError('');
   }, [selected?.id]);
 
   useEffect(() => {
@@ -308,14 +327,19 @@ export default function OrdersClient({ data, locale }: Props) {
     [data.orders, query, status, paymentFilter, codOnly, tab],
   );
 
-  const run = (action: () => Promise<void>) => {
+  const run = (action: () => Promise<SalesActionResult<unknown>>) => {
     if (submitLock.current) return;
     submitLock.current = true;
     setBusy(true);
     setError('');
     void action()
-      .then(() => {
+      .then((res) => {
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
         setPaymentOpen(false);
+        setConfirmDelete(false);
         setSelected(null);
         router.refresh();
       })
@@ -588,7 +612,6 @@ export default function OrdersClient({ data, locale }: Props) {
                       updateDeliveryStatus({
                         saleId: selected.id,
                         status: 'SHIPPED',
-                        actionDate: new Date(),
                       }),
                     )
                   }
@@ -607,7 +630,6 @@ export default function OrdersClient({ data, locale }: Props) {
                       updateDeliveryStatus({
                         saleId: selected.id,
                         status: 'DELIVERED',
-                        actionDate: new Date(),
                       }),
                     )
                   }
@@ -649,7 +671,6 @@ export default function OrdersClient({ data, locale }: Props) {
                       updateDeliveryStatus({
                         saleId: selected.id,
                         status: 'CANCELLED_RETURNED',
-                        actionDate: new Date(),
                       }),
                     )
                   }
@@ -658,7 +679,58 @@ export default function OrdersClient({ data, locale }: Props) {
                   {t.return}
                 </button>
               ) : null}
+              {data.role === 'OWNER' && selected.returns.length === 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setError('');
+                    setConfirmDelete((value) => !value);
+                  }}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-error/30 bg-canvas px-3.5 text-sm font-medium text-[#9b1c1c] transition hover:bg-tint-rose disabled:opacity-60"
+                >
+                  <Trash2 size={15} />
+                  {t.deleteSale}
+                </button>
+              ) : null}
             </div>
+
+            {error ? (
+              <p className="mt-3 flex items-center gap-2 rounded-md border border-error/30 bg-tint-rose px-3 py-2 text-xs font-medium text-[#9b1c1c]">
+                <AlertTriangle size={14} className="shrink-0" />
+                {error}
+              </p>
+            ) : null}
+
+            {data.role === 'OWNER' && confirmDelete ? (
+              <div className="mt-3 space-y-3 rounded-lg border border-error/30 bg-tint-rose/60 p-3.5">
+                <div className="flex items-start gap-2.5 text-[#9b1c1c]">
+                  <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+                  <div className="text-xs leading-relaxed">
+                    <p className="text-sm font-semibold">{t.deleteSaleTitle}</p>
+                    <p className="mt-1 text-[#7f1d1d]">{t.deleteSaleBody}</p>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="min-h-10 rounded-md border border-hairline-strong bg-canvas px-3.5 text-xs font-medium text-charcoal"
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => run(() => deleteSale(selected.id))}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-error px-4 text-xs font-medium text-white transition hover:bg-[#c92a2a] disabled:opacity-60"
+                  >
+                    <Trash2 size={14} />
+                    {busy ? t.deleting : t.deleteSale}
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {selected.payments.length > 0 ? (
               <div className="mt-5 border-t border-hairline pt-4">
@@ -713,7 +785,6 @@ export default function OrdersClient({ data, locale }: Props) {
                           saleId: selected.id,
                           amount: Number(amount),
                           method,
-                          paymentDate: new Date(),
                           note: note.trim() || undefined,
                         }),
                       )

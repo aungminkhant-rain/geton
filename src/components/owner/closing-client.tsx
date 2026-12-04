@@ -186,12 +186,15 @@ export default function ClosingClient({ data, locale }: Props) {
     startTransition(() => {
       void (async () => {
         try {
-          if (target === 'MONTHLY') {
-            await closeMonthlyPeriod({ year, month });
-          } else {
-            await closeAnnualPeriod({ year });
-          }
+          const res =
+            target === 'MONTHLY'
+              ? await closeMonthlyPeriod({ year, month })
+              : await closeAnnualPeriod({ year });
           setConfirm(null);
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setSuccess(t(locale, 'closing', 'lockedSuccess'));
           router.refresh();
         } catch (reason) {

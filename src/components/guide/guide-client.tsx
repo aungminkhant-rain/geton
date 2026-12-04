@@ -560,7 +560,7 @@ export function GuideClient({ locale, role, branchName }: Props) {
             />
             <div className="min-w-0">
               <p className="text-xs font-medium text-[#f5d07a]">{t.eyebrow}</p>
-              <h1 className="mt-0.5 text-xl font-semibold text-white sm:text-2xl">
+              <h1 className="font-display mt-0.5 text-2xl font-bold text-white sm:text-3xl">
                 {t.title}
               </h1>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-white/80 sm:text-sm">

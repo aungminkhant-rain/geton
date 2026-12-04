@@ -73,7 +73,7 @@ export function LogsClient({ rows, locale }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-steel">{t.eyebrow}</p>
-          <h1 className="mt-1 text-2xl font-semibold text-primary">{t.title}</h1>
+          <h1 className="font-display mt-1 text-2xl font-bold text-primary sm:text-3xl">{t.title}</h1>
         </div>
         <RefreshButton locale={locale} />
       </div>

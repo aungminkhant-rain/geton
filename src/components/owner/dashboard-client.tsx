@@ -25,15 +25,15 @@ const PERIOD_LABEL: Record<DashboardPeriod, string> = {
 };
 
 const MIX_COLOR: Record<'CASH' | 'KBZPAY' | 'AYAPAY', string> = {
-  CASH: 'bg-tint-cream',
-  KBZPAY: 'bg-tint-sky',
-  AYAPAY: 'bg-tint-lavender',
+  CASH: 'bg-[#c89b3c]',
+  KBZPAY: 'bg-[#1d63b8]',
+  AYAPAY: 'bg-[#6d4ac7]',
 };
 
 const MIX_DOT: Record<'CASH' | 'KBZPAY' | 'AYAPAY', string> = {
-  CASH: 'bg-[#c8a96a]',
-  KBZPAY: 'bg-[#5aa7dc]',
-  AYAPAY: 'bg-[#9a86d6]',
+  CASH: 'bg-[#c89b3c]',
+  KBZPAY: 'bg-[#1d63b8]',
+  AYAPAY: 'bg-[#6d4ac7]',
 };
 
 function formatMoney(value: string): string {
@@ -98,7 +98,7 @@ export default function DashboardClient({ data, locale }: Props) {
           <p className="text-sm text-steel">
             {t(locale, 'ownerDashboard', 'eyebrow')}
           </p>
-          <h1 className="mt-1 text-2xl font-semibold leading-relaxed text-primary">
+          <h1 className="font-display mt-1 text-2xl font-bold leading-relaxed text-primary sm:text-3xl">
             {t(locale, 'ownerDashboard', 'title')}
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-steel">
@@ -277,9 +277,11 @@ export default function DashboardClient({ data, locale }: Props) {
                     title={`${item.label}: ${formatMoney(item.value)}`}
                   >
                     <div
-                      className={`w-full rounded-t-sm ${
-                        value > 0 ? 'bg-primary/80' : 'bg-hairline'
-                      } group-hover:bg-primary`}
+                      className={`w-full rounded-t-md transition-all duration-200 ${
+                        value > 0
+                          ? 'bg-gradient-to-t from-[#0a1530] to-[#244380] group-hover:from-[#b5872a] group-hover:to-[#e5c16b]'
+                          : 'bg-hairline'
+                      }`}
                       style={{ height: `${height}%` }}
                     />
                     <span className="text-[10px] tabular-nums text-steel">

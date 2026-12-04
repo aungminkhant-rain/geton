@@ -33,33 +33,35 @@ export default async function LoginPage({
     : '';
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-surface px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
-      <section className="w-full max-w-[430px] overflow-hidden rounded-xl border border-hairline bg-canvas shadow-[0_12px_32px_rgba(10,21,48,0.06)]">
-        <div className="bg-gradient-to-br from-[#0a1530] to-[#162852] px-6 py-6 text-white sm:px-8">
+    <main className="bg-linen-pattern flex min-h-[100dvh] items-center justify-center px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
+      <section className="animate-page-in w-full max-w-[440px] overflow-hidden rounded-2xl border border-[#c89b3c]/35 bg-canvas shadow-[0_20px_50px_rgba(10,21,48,0.14)]">
+        <div className="relative bg-gradient-to-br from-[#081228] via-[#102145] to-[#1a3160] px-6 py-7 text-white sm:px-8">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-4">
               <img
                 src="/logo.png"
                 alt="Get On Fashion"
-                width={56}
-                height={56}
-                className="h-14 w-14 shrink-0 rounded-full border-2 border-[#d4a446]/80 bg-black object-cover shadow-md"
+                width={64}
+                height={64}
+                className="h-16 w-16 shrink-0 rounded-full border-2 border-[#d4a446] bg-black object-cover shadow-[0_4px_16px_rgba(212,164,70,0.35)]"
               />
               <div>
-                <p className="text-xs text-[#f5d07a]">{common('appName')}</p>
-                <h1 className="text-xl font-semibold leading-relaxed text-white">
+                <p className="text-[11px] font-semibold uppercase text-[#e7c574]">
+                  {common('appName')}
+                </p>
+                <h1 className="font-display mt-0.5 text-2xl font-bold leading-snug text-white">
                   {t('title')}
                 </h1>
               </div>
             </div>
             <Link
               href={`/${otherLocale}/login${switchQuery}`}
-              className="inline-flex min-h-9 items-center rounded-md border border-white/25 bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/20"
+              className="inline-flex min-h-9 items-center rounded-lg border border-[#e7c574]/35 bg-white/10 px-3 text-xs font-semibold text-[#f7e7bf] transition hover:bg-white/20"
             >
               {safeLocale === 'en' ? 'မြန်မာ' : 'EN'}
             </Link>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-white/75">
+          <p className="mt-4 border-t border-white/10 pt-3 text-xs leading-relaxed text-white/75">
             {t('subtitle')}
           </p>
         </div>

@@ -388,7 +388,7 @@ export function StockClient({ data, locale }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-steel">{t.eyebrow}</p>
-          <h1 className="mt-1 text-2xl font-semibold leading-relaxed text-primary">
+          <h1 className="font-display mt-1 text-2xl font-bold leading-relaxed text-primary sm:text-3xl">
             {t.stock}
           </h1>
         </div>

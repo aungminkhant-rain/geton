@@ -30,7 +30,7 @@ function SubmitButton({
     <button
       type="submit"
       disabled={pending}
-      className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium leading-relaxed text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70"
+      className="mt-2 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-[#c89b3c]/45 bg-gradient-to-r from-[#09142c] via-[#11244d] to-[#1a3366] px-4 py-2.5 text-sm font-semibold leading-relaxed text-white shadow-[0_6px_18px_rgba(10,21,48,0.22)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[#c89b3c] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? (
         <>

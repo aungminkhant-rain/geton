@@ -731,7 +731,7 @@ export function PosClient({ data, locale }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-steel">{locale === 'en' ? 'Counter workspace' : 'ကောင်တာလုပ်ငန်းခွင်'}</p>
-          <h1 className="mt-1 text-2xl font-semibold leading-relaxed text-primary">{t.pos}</h1>
+          <h1 className="font-display mt-1 text-2xl font-bold leading-relaxed text-primary sm:text-3xl">{t.pos}</h1>
           <p className="mt-1 text-xs text-steel">
             {t.cashier}: {data.cashierName} · {data.branch.name}
           </p>

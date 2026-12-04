@@ -368,7 +368,7 @@ export default function OrdersClient({ data, locale }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-steel">{t.subtitle}</p>
-          <h1 className="mt-1 text-2xl font-semibold leading-relaxed text-primary">{t.title}</h1>
+          <h1 className="font-display mt-1 text-2xl font-bold leading-relaxed text-primary sm:text-3xl">{t.title}</h1>
           <p className="mt-1 text-xs text-steel">
             {t.cashier}: {data.cashierName} · {data.branchName}
           </p>

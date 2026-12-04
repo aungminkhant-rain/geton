@@ -236,7 +236,7 @@ export default function LedgerClient({ data, locale }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-steel">{t.eyebrow}</p>
-          <h1 className="text-2xl font-semibold text-primary">{t.title}</h1>
+          <h1 className="font-display text-2xl font-bold text-primary sm:text-3xl">{t.title}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <RefreshButton locale={locale} compact />

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import type { AuditRow } from '@/lib/audit-data';
 
 type Props = { rows: AuditRow[]; locale: 'en' | 'mm' };
@@ -69,9 +70,12 @@ export function LogsClient({ rows, locale }: Props) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-sm text-steel">{t.eyebrow}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-primary">{t.title}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-steel">{t.eyebrow}</p>
+          <h1 className="mt-1 text-2xl font-semibold text-primary">{t.title}</h1>
+        </div>
+        <RefreshButton locale={locale} />
       </div>
 
       <div className="grid gap-2 rounded-lg border border-hairline bg-canvas p-3 md:grid-cols-3">

@@ -8,6 +8,7 @@ import {
   toggleExpenseCategory,
 } from '@/actions/owner-finance.actions';
 import { NumberInput } from '@/components/shared/number-input';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import type { FinanceData } from '@/lib/finance-data';
 
 type Props = { data: FinanceData; locale: 'en' | 'mm' };
@@ -220,7 +221,8 @@ export default function ExpensesClient({ data, locale }: Props) {
           <p className="text-sm text-steel">{t.eyebrow}</p>
           <h1 className="text-2xl font-semibold text-primary">{t.title}</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <RefreshButton locale={locale} compact />
           <button
             type="button"
             onClick={() => {

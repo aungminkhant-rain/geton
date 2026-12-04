@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { closeAnnualPeriod, closeMonthlyPeriod } from '@/actions/closing.actions';
 import { NumberInput } from '@/components/shared/number-input';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import type { ClosingData, ClosingPeriodRow } from '@/lib/closing-data';
 import { t, type Locale } from '@/lib/dictionary';
 
@@ -224,6 +225,7 @@ export default function ClosingClient({ data, locale }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
+          <RefreshButton locale={locale} compact />
           <label className="text-xs font-medium text-steel">
             {t(locale, 'closing', 'year')}
             <select

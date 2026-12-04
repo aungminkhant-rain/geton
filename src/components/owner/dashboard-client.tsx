@@ -9,6 +9,7 @@ import {
   ReceiptText,
   WalletCards,
 } from 'lucide-react';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import type { DashboardData, DashboardPeriod } from '@/lib/dashboard-data';
 import { t, type Locale } from '@/lib/dictionary';
 
@@ -104,23 +105,26 @@ export default function DashboardClient({ data, locale }: Props) {
             {t(locale, 'ownerDashboard', 'subtitle')}
           </p>
         </div>
-        <div className="flex w-fit overflow-x-auto rounded-md border border-hairline bg-canvas p-1">
-          {PERIODS.map((period) => {
-            const active = data.periodKey === period;
-            return (
-              <Link
-                key={period}
-                href={`/${locale}/owner/dashboard?period=${period}`}
-                className={`min-h-10 whitespace-nowrap rounded-md px-3 text-sm font-medium ${
-                  active
-                    ? 'bg-primary text-white'
-                    : 'text-steel hover:bg-surface'
-                }`}
-              >
-                {t(locale, 'ownerDashboard', PERIOD_LABEL[period])}
-              </Link>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton locale={locale} compact />
+          <div className="flex w-fit overflow-x-auto rounded-md border border-hairline bg-canvas p-1">
+            {PERIODS.map((period) => {
+              const active = data.periodKey === period;
+              return (
+                <Link
+                  key={period}
+                  href={`/${locale}/owner/dashboard?period=${period}`}
+                  className={`min-h-10 whitespace-nowrap rounded-md px-3 text-sm font-medium ${
+                    active
+                      ? 'bg-primary text-white'
+                      : 'text-steel hover:bg-surface'
+                  }`}
+                >
+                  {t(locale, 'ownerDashboard', PERIOD_LABEL[period])}
+                </Link>
+              );
+            })}
+          </div>
         </div>
       </header>
 

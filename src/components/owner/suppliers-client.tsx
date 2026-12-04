@@ -10,6 +10,7 @@ import {
   updateSupplier,
 } from '@/actions/supplier.actions';
 import { NumberInput } from '@/components/shared/number-input';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import type { SupplierData } from '@/lib/supplier-data';
 
 type Props = { data: SupplierData; locale: 'en' | 'mm' };
@@ -281,16 +282,19 @@ export default function SuppliersClient({ data, locale }: Props) {
           <p className="text-sm text-steel">{t.eyebrow}</p>
           <h1 className="text-2xl font-semibold text-primary">{t.title}</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setError('');
-            setModal('po');
-          }}
-          className="min-h-11 rounded-md bg-primary px-4 text-sm text-white hover:bg-primary-hover"
-        >
-          {t.newPo}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton locale={locale} />
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setModal('po');
+            }}
+            className="min-h-11 rounded-md bg-primary px-4 text-sm text-white hover:bg-primary-hover"
+          >
+            {t.newPo}
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

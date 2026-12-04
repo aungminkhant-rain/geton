@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { checkoutSale, splitCoatSet } from '@/actions/sales.actions';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
 import { cleanNumericInput } from '@/lib/number-input';
 import type { PosData, PosSale, PosVariant } from '@/lib/pos-data';
@@ -706,6 +707,7 @@ export function PosClient({ data, locale }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton locale={locale} compact />
           <button
             type="button"
             onClick={() => setHeldOpen(true)}

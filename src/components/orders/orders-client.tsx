@@ -16,6 +16,7 @@ import {
   recordSalePayment,
   updateDeliveryStatus,
 } from '@/actions/sales.actions';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
 import { NumberInput } from '@/components/shared/number-input';
 import type { OrderDto, OrdersData } from '@/lib/orders-data';
@@ -348,6 +349,7 @@ export default function OrdersClient({ data, locale }: Props) {
             {t.cashier}: {data.cashierName} · {data.branchName}
           </p>
         </div>
+        <RefreshButton locale={locale} />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

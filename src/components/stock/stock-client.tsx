@@ -29,6 +29,7 @@ import {
   updateProduct,
   type ActionResult,
 } from '@/actions/stock.actions';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import { cleanNumericInput } from '@/lib/number-input';
 import type { StockData, StockRow } from '@/lib/stock-data';
 
@@ -353,19 +354,22 @@ export function StockClient({ data, locale }: Props) {
             {t.stock}
           </h1>
         </div>
-        {data.role === 'OWNER' && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingProduct(null);
-              setModal('product');
-            }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-white shadow-[0_1px_2px_rgba(10,21,48,0.16)] transition hover:bg-primary-hover"
-          >
-            <CirclePlus size={17} />
-            {t.addProduct}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton locale={locale} />
+          {data.role === 'OWNER' && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null);
+                setModal('product');
+              }}
+              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-white shadow-[0_1px_2px_rgba(10,21,48,0.16)] transition hover:bg-primary-hover"
+            >
+              <CirclePlus size={17} />
+              {t.addProduct}
+            </button>
+          )}
+        </div>
       </div>
 
       {data.role === 'OWNER' && (

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Download, Printer, X } from 'lucide-react';
+import { RefreshButton } from '@/components/shared/refresh-button';
 import type {
   CategoryDemand,
   ReportChannel,
@@ -398,6 +399,7 @@ export default function ReportsClient({ data, locale }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <RefreshButton locale={locale} compact />
           <button
             type="button"
             onClick={exportCsv}

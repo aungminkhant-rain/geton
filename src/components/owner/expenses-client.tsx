@@ -545,7 +545,7 @@ export default function ExpensesClient({ data, locale }: Props) {
       </div>
 
       {(open || newCategory) && (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/35 backdrop-blur-[1px] sm:items-center sm:p-4">
           <form
             key={
               newCategory
@@ -553,7 +553,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                 : (editingExpense?.id ?? 'new-exp')
             }
             action={newCategory ? saveCategory : save}
-            className="w-full max-w-lg space-y-3 rounded-t-xl bg-canvas p-5 sm:rounded-lg"
+            className="max-h-[90dvh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-xl bg-canvas p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-lg sm:pb-5"
           >
             <h2 className="text-xl font-semibold">
               {newCategory

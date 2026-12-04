@@ -33,16 +33,20 @@ export default async function LoginPage({
     : '';
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface px-4 py-10">
+    <main className="flex min-h-[100dvh] items-center justify-center bg-surface px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
       <section className="w-full max-w-[430px] overflow-hidden rounded-xl border border-hairline bg-canvas shadow-[0_12px_32px_rgba(10,21,48,0.06)]">
         <div className="bg-gradient-to-br from-[#0a1530] to-[#162852] px-6 py-6 text-white sm:px-8">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-md bg-white/15 text-lg font-semibold text-white ring-1 ring-white/20">
-                G
-              </div>
+            <div className="flex items-center gap-3.5">
+              <img
+                src="/logo.png"
+                alt="Get On Fashion"
+                width={56}
+                height={56}
+                className="h-14 w-14 shrink-0 rounded-full border-2 border-[#d4a446]/80 bg-black object-cover shadow-md"
+              />
               <div>
-                <p className="text-xs text-white/75">{common('appName')}</p>
+                <p className="text-xs text-[#f5d07a]">{common('appName')}</p>
                 <h1 className="text-xl font-semibold leading-relaxed text-white">
                   {t('title')}
                 </h1>

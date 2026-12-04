@@ -865,23 +865,32 @@ export default function ClosingClient({ data, locale }: Props) {
               <style>{`@media print { @page { size: A4 portrait; margin: 12mm; } body { width: auto !important; } }`}</style>
               <div className="closing-statement max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-xl border border-hairline bg-canvas p-5 sm:rounded-lg">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm text-steel">
-                      {t(locale, 'closing', 'statementHint')}
-                    </p>
-                    <h2 className="mt-1 text-xl font-semibold text-ink">
-                      {t(locale, 'closing', 'statement')}
-                    </h2>
-                    <p className="mt-1 text-sm text-steel">
-                      {data.branchName} · {periodLabel(selected)}
-                    </p>
-                    {data.branchAddress || data.branchPhone ? (
-                      <p className="mt-1 text-xs text-steel">
-                        {data.branchAddress}
-                        {data.branchAddress && data.branchPhone ? ' · ' : ''}
-                        {data.branchPhone}
+                  <div className="flex items-start gap-3">
+                    <img
+                      src="/logo.png"
+                      alt="Get On Fashion"
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 shrink-0 rounded-full border border-[#d4a446]/60 bg-black object-cover"
+                    />
+                    <div>
+                      <p className="text-sm text-steel">
+                        {t(locale, 'closing', 'statementHint')}
                       </p>
-                    ) : null}
+                      <h2 className="mt-1 text-xl font-semibold text-ink">
+                        {t(locale, 'closing', 'statement')}
+                      </h2>
+                      <p className="mt-1 text-sm text-steel">
+                        {data.branchName} · {periodLabel(selected)}
+                      </p>
+                      {data.branchAddress || data.branchPhone ? (
+                        <p className="mt-1 text-xs text-steel">
+                          {data.branchAddress}
+                          {data.branchAddress && data.branchPhone ? ' · ' : ''}
+                          {data.branchPhone}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="print-hide flex gap-2">
                     <button

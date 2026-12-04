@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
   BarChart3,
+  BookOpen,
   Boxes,
   Building2,
   ClipboardList,
@@ -26,6 +27,7 @@ const publicNav = [
   { key: 'pos', href: '/pos', icon: ShoppingCart },
   { key: 'orders', href: '/orders', icon: ClipboardList },
   { key: 'stock', href: '/stock', icon: Boxes },
+  { key: 'guide', href: '/guide', icon: BookOpen },
 ];
 const ownerNav = [
   { key: 'dashboard', href: '/owner/dashboard', icon: LayoutDashboard },
@@ -42,6 +44,7 @@ const labels: Record<string, { en: string; mm: string }> = {
   pos: { en: 'POS Sales', mm: 'အရောင်း POS' },
   orders: { en: 'Online & COD Orders', mm: 'အွန်လိုင်းနှင့် COD' },
   stock: { en: 'Stock', mm: 'စတော့' },
+  guide: { en: 'User Guide', mm: 'အသုံးပြုနည်း' },
   ledger: { en: 'Payment Ledger', mm: 'ငွေစာရင်း' },
   expenses: { en: 'Expenses', mm: 'အသုံးစရိတ်' },
   suppliers: { en: 'Suppliers', mm: 'ပေးသွင်းသူများ' },
@@ -49,6 +52,13 @@ const labels: Record<string, { en: string; mm: string }> = {
   reports: { en: 'Reports', mm: 'အစီရင်ခံစာများ' },
   logs: { en: 'System Logs', mm: 'စနစ်မှတ်တမ်းများ' },
   settings: { en: 'Settings', mm: 'ဆက်တင်များ' },
+};
+const shortMobileLabels: Record<string, { en: string; mm: string }> = {
+  dashboard: { en: 'Home', mm: 'ပင်မ' },
+  pos: { en: 'POS', mm: 'POS' },
+  orders: { en: 'Orders', mm: 'အော်ဒါ' },
+  stock: { en: 'Stock', mm: 'စတော့' },
+  guide: { en: 'Guide', mm: 'လမ်းညွှန်' },
 };
 
 type Props = {
@@ -158,13 +168,17 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
       : publicNav;
 
   return (
-    <div className="min-h-screen bg-surface-soft lg:flex">
+    <div className="min-h-[100dvh] bg-surface-soft lg:flex">
       <aside className="app-chrome hidden w-sidebar shrink-0 border-r border-hairline bg-surface lg:flex lg:flex-col">
         <div className="border-b border-hairline px-4 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-[#0a1530] to-[#172b58] text-sm font-semibold text-white shadow-sm">
-              G
-            </div>
+            <img
+              src="/logo.png"
+              alt="Get On Fashion"
+              width={40}
+              height={40}
+              className="h-10 w-10 shrink-0 rounded-full border border-[#d4a446]/70 bg-black object-cover shadow-sm"
+            />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold leading-snug text-primary">
                 Get On Fashion
@@ -190,35 +204,42 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
         {userBlock}
       </aside>
 
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <header className="app-chrome sticky top-0 z-10 flex h-14 items-center justify-between border-b border-hairline bg-canvas/95 px-4 backdrop-blur-sm sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-h-[100dvh] min-w-0 flex-1 flex-col">
+        <header className="app-chrome sticky top-0 z-10 flex min-h-14 items-center justify-between border-b border-hairline bg-canvas/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
-              className="min-h-11 min-w-11 rounded-md p-2 text-steel hover:bg-surface lg:hidden"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-steel hover:bg-surface lg:hidden"
               aria-label={locale === 'en' ? 'Open menu' : 'မီနူးဖွင့်မည်'}
               aria-expanded={menuOpen}
             >
               <Menu size={20} />
             </button>
-            <div className="flex items-center gap-2 lg:hidden">
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white">
-                G
-              </span>
+            <Link
+              href={`/${locale}${user.role === 'OWNER' ? '/owner/dashboard' : '/pos'}`}
+              className="flex min-w-0 items-center gap-2 lg:hidden"
+            >
+              <img
+                src="/logo.png"
+                alt="Get On Fashion"
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 rounded-full border border-[#d4a446]/70 bg-black object-cover"
+              />
               <p className="truncate text-sm font-semibold text-primary">
                 Get On Fashion
               </p>
-            </div>
+            </Link>
             <div className="hidden items-center gap-2 rounded-md border border-hairline bg-surface-soft px-2.5 py-1 text-xs text-slate lg:inline-flex">
               <span className="h-2 w-2 rounded-full bg-success" />
               <span className="font-medium text-charcoal">{user.branchName}</span>
             </div>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href={switchedPath}
-              className="inline-flex min-h-10 items-center rounded-md border border-hairline-strong bg-canvas px-3 text-xs font-medium text-charcoal transition hover:bg-surface"
+              className="inline-flex min-h-10 items-center rounded-md border border-hairline-strong bg-canvas px-2.5 text-xs font-medium text-charcoal transition hover:bg-surface sm:px-3"
             >
               {locale === 'en' ? 'မြန်မာ' : 'EN'}
             </Link>
@@ -243,7 +264,7 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
                 type="submit"
                 title={locale === 'en' ? 'Log out' : 'ထွက်မည်'}
                 aria-label={locale === 'en' ? 'Log out' : 'ထွက်မည်'}
-                className="flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-md border border-hairline-strong bg-canvas px-3 text-xs font-medium text-charcoal transition hover:border-error/40 hover:bg-tint-rose/60 hover:text-[#9b1c1c]"
+                className="flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-md border border-hairline-strong bg-canvas px-2.5 text-xs font-medium text-charcoal transition hover:border-error/40 hover:bg-tint-rose/60 hover:text-[#9b1c1c] sm:px-3"
               >
                 <LogOut size={15} />
                 <span className="hidden sm:inline">
@@ -254,26 +275,54 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:pb-8">
           {children}
         </main>
 
-        <nav className="app-chrome fixed inset-x-0 bottom-0 z-10 flex h-bottomnav items-center justify-around border-t border-hairline bg-canvas/95 backdrop-blur-sm lg:hidden">
+        <nav className="app-chrome fixed inset-x-0 bottom-0 z-20 flex items-center justify-around border-t border-hairline bg-canvas/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur-md lg:hidden">
           {mobileTabs.map(({ key, href, icon: Icon }) => {
             const active = pathname === `/${locale}${href}` || pathname.endsWith(href);
             return (
               <Link
                 key={key}
                 href={`/${locale}${href}`}
-                className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+                className={`flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[11px] font-medium transition ${
                   active ? 'text-primary' : 'text-steel'
                 }`}
               >
-                <Icon size={19} strokeWidth={active ? 2.1 : 1.75} />
-                {label(key)}
+                <span
+                  className={`flex h-7 w-11 items-center justify-center rounded-full transition ${
+                    active ? 'bg-primary/10 text-primary' : ''
+                  }`}
+                >
+                  <Icon size={19} strokeWidth={active ? 2.2 : 1.75} />
+                </span>
+                <span className="max-w-full truncate">
+                  {shortMobileLabels[key]?.[locale] ?? label(key)}
+                </span>
               </Link>
             );
           })}
+          {user.role === 'OWNER' ? (
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              className={`flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[11px] font-medium transition ${
+                menuOpen ? 'text-primary' : 'text-steel'
+              }`}
+            >
+              <span
+                className={`flex h-7 w-11 items-center justify-center rounded-full transition ${
+                  menuOpen ? 'bg-primary/10 text-primary' : ''
+                }`}
+              >
+                <Menu size={19} strokeWidth={1.85} />
+              </span>
+              <span className="max-w-full truncate">
+                {locale === 'mm' ? 'အခြား' : 'More'}
+              </span>
+            </button>
+          ) : null}
         </nav>
       </div>
 
@@ -285,12 +334,16 @@ export function AppShell({ user, locale, children, logoutAction }: Props) {
             onClick={() => setMenuOpen(false)}
             className="absolute inset-0 h-full w-full bg-primary/40 backdrop-blur-[1px]"
           />
-          <aside className="absolute left-0 top-0 flex h-full w-72 max-w-[85vw] flex-col border-r border-hairline bg-canvas shadow-xl">
+          <aside className="absolute left-0 top-0 flex h-[100dvh] w-72 max-w-[85vw] flex-col border-r border-hairline bg-canvas pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-xl">
             <div className="flex items-center justify-between border-b border-hairline px-4 py-4">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white">
-                  G
-                </span>
+                <img
+                  src="/logo.png"
+                  alt="Get On Fashion"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 shrink-0 rounded-full border border-[#d4a446]/70 bg-black object-cover"
+                />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold leading-relaxed text-primary">
                     Get On Fashion Store

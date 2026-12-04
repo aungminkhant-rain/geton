@@ -422,11 +422,11 @@ export function StockClient({ data, locale }: Props) {
         </div>
       )}
 
-      <div className="flex gap-1 border-b border-hairline">
+      <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-hairline">
         <button
           type="button"
           onClick={() => setTab('stock')}
-          className={`min-h-11 border-b-2 px-3 text-sm font-medium transition ${
+          className={`min-h-11 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition ${
             tab === 'stock'
               ? 'border-primary text-primary'
               : 'border-transparent text-steel hover:text-charcoal'
@@ -438,7 +438,7 @@ export function StockClient({ data, locale }: Props) {
         <button
           type="button"
           onClick={() => setTab('products')}
-          className={`min-h-11 border-b-2 px-3 text-sm font-medium transition ${
+          className={`min-h-11 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition ${
             tab === 'products'
               ? 'border-primary text-primary'
               : 'border-transparent text-steel hover:text-charcoal'
@@ -450,7 +450,7 @@ export function StockClient({ data, locale }: Props) {
         <button
           type="button"
           onClick={() => setTab('colors')}
-          className={`min-h-11 border-b-2 px-3 text-sm font-medium transition ${
+          className={`min-h-11 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition ${
             tab === 'colors'
               ? 'border-primary text-primary'
               : 'border-transparent text-steel hover:text-charcoal'
@@ -1265,7 +1265,7 @@ function Modal({
 
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-xl border border-hairline bg-canvas p-5 shadow-[0_20px_44px_-8px_rgba(15,15,15,0.22)] sm:rounded-lg">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-xl border border-hairline bg-canvas p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_20px_44px_-8px_rgba(15,15,15,0.22)] sm:rounded-lg sm:pb-5">
         <div className="mb-5 flex items-center justify-between border-b border-hairline-soft pb-3">
           <h2 className="text-lg font-semibold text-primary">{title}</h2>
           <button

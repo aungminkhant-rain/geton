@@ -353,8 +353,8 @@ function Input({
 
 function Modal({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-xl bg-canvas p-5 sm:rounded-lg">
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-primary/35 backdrop-blur-[1px] sm:items-center sm:p-4">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-xl bg-canvas p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-lg sm:pb-5">
         <div className="mb-3 flex justify-end">
           <button
             type="button"
@@ -403,9 +403,16 @@ export function PosClient({ data, locale }: Props) {
   const [splitPending, startSplit] = useTransition();
 
   const searchRef = useRef<HTMLInputElement>(null);
+  const cartRef = useRef<HTMLDivElement>(null);
   const submitLock = useRef(false);
   const splitLock = useRef(false);
   const heldKey = storageKey(data.branch.id);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      searchRef.current?.focus();
+    }
+  }, []);
 
   const notify = (message: string, tone: Toast['tone'] = 'mint') => {
     setToast({ id: Date.now(), message, tone });
@@ -791,12 +798,11 @@ export function PosClient({ data, locale }: Props) {
                     }
                   }}
                   placeholder={t.search}
-                  autoFocus
                   aria-label={t.search}
                   className="h-11 w-full rounded-md border border-hairline-strong bg-canvas pl-10 pr-3 text-sm text-ink outline-none focus:border-accent focus:ring-1 focus:ring-accent"
                 />
               </div>
-              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
                 <button
                   type="button"
                   onClick={() => setCategory('')}
@@ -914,38 +920,68 @@ export function PosClient({ data, locale }: Props) {
             ) : null}
           </section>
 
-          <CartPanel
-            t={t}
-            cart={cart}
-            setCart={setCart}
-            channel={channel}
-            setChannel={setChannel}
-            discount={discount}
-            setDiscount={setDiscount}
-            delivery={delivery}
-            setDelivery={setDelivery}
-            name={name}
-            setName={setName}
-            phone={phone}
-            setPhone={setPhone}
-            address={address}
-            setAddress={setAddress}
-            cod={cod}
-            setCod={setCod}
-            payments={payments}
-            setPayments={setPayments}
-            cashReceived={cashReceived}
-            setCashReceived={setCashReceived}
-            cashPortion={cashPortion}
-            changeDue={changeDue}
-            subtotal={subtotal}
-            grand={grand}
-            paid={paid}
-            busy={busy}
-            submit={submit}
-          />
+          <div ref={cartRef} className="scroll-mt-20">
+            <CartPanel
+              t={t}
+              cart={cart}
+              setCart={setCart}
+              channel={channel}
+              setChannel={setChannel}
+              discount={discount}
+              setDiscount={setDiscount}
+              delivery={delivery}
+              setDelivery={setDelivery}
+              name={name}
+              setName={setName}
+              phone={phone}
+              setPhone={setPhone}
+              address={address}
+              setAddress={setAddress}
+              cod={cod}
+              setCod={setCod}
+              payments={payments}
+              setPayments={setPayments}
+              cashReceived={cashReceived}
+              setCashReceived={setCashReceived}
+              cashPortion={cashPortion}
+              changeDue={changeDue}
+              subtotal={subtotal}
+              grand={grand}
+              paid={paid}
+              busy={busy}
+              submit={submit}
+            />
+          </div>
         </div>
       )}
+
+      {tab === 'catalog' && cart.length > 0 ? (
+        <div className="app-chrome fixed inset-x-3 bottom-[calc(4.4rem+env(safe-area-inset-bottom))] z-10 lg:hidden">
+          <button
+            type="button"
+            onClick={() =>
+              cartRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              })
+            }
+            className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white shadow-[0_8px_24px_rgba(10,21,48,0.28)] active:scale-[0.99]"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-white/20 px-1.5 text-xs font-semibold tabular-nums">
+                {cart.reduce((sum, line) => sum + line.pcs, 0)}
+              </span>
+              <span>{t.cart}</span>
+            </span>
+            <span className="inline-flex items-center gap-2 font-semibold tabular-nums">
+              {money(grand)}
+              <span className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-primary">
+                {t.checkout}
+              </span>
+            </span>
+          </button>
+        </div>
+      ) : null}
 
       {receipt ? (
         <ReceiptModal
@@ -1572,6 +1608,13 @@ function ReceiptModal({
   return (
     <Modal onClose={onClose} label={t.close}>
       <div className="receipt-print mx-auto max-w-sm font-mono text-[12px] leading-relaxed text-black">
+        <img
+          src="/logo.png"
+          alt="Get On Fashion"
+          width={56}
+          height={56}
+          className="mx-auto mb-2 h-14 w-14 rounded-full border border-black/20 bg-black object-cover"
+        />
         <p className="text-center text-base font-semibold">{branch.name}</p>
         {branch.address ? <p className="mt-1 text-center text-[11px]">{branch.address}</p> : null}
         {branch.phone ? <p className="text-center text-[11px]">{branch.phone}</p> : null}

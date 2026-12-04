@@ -358,53 +358,121 @@ export default function LedgerClient({ data, locale }: Props) {
         {rows.map((row) => (
           <div
             key={row.id}
-            className="grid gap-2 border-b border-hairline-soft p-4 md:grid-cols-[1fr_0.9fr_2fr_1fr_1fr_1fr_1fr_76px] md:items-center md:gap-3"
+            className="border-b border-hairline-soft p-4 last:border-b-0"
           >
-            <span className="text-sm">
-              {new Date(row.date).toLocaleDateString()}
-            </span>
-            <span className="text-sm">{row.account}</span>
-            <span className="text-sm">{row.subject}</span>
-            <span className="text-xs text-steel">{row.source}</span>
-            <span className="text-right tabular-nums text-[#0e6b22]">
-              {Number(row.inAmount) > 0 ? `+${money(row.inAmount)}` : '—'}
-            </span>
-            <span className="text-right tabular-nums text-[#9b1c1c]">
-              {Number(row.outAmount) > 0 ? `-${money(row.outAmount)}` : '—'}
-            </span>
-            <span className="text-right font-semibold tabular-nums">
-              {money(row.runningBalance)}
-            </span>
-            <div className="flex justify-end gap-1">
-              {row.source === 'MANUAL' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError('');
-                      setEditingRow(row);
-                      setMode('manual');
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-canvas text-charcoal transition hover:bg-surface"
-                    title={t.edit}
-                    aria-label={t.edit}
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError('');
-                      setConfirmDelete(row);
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-error/25 bg-canvas text-[#9b1c1c] transition hover:bg-tint-rose"
-                    title={t.delete}
-                    aria-label={t.delete}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </>
-              ) : null}
+            <div className="hidden grid-cols-[1fr_0.9fr_2fr_1fr_1fr_1fr_1fr_76px] items-center gap-3 md:grid">
+              <span className="text-sm">
+                {new Date(row.date).toLocaleDateString()}
+              </span>
+              <span className="text-sm">{row.account}</span>
+              <span className="text-sm">{row.subject}</span>
+              <span className="text-xs text-steel">{row.source}</span>
+              <span className="text-right tabular-nums text-[#0e6b22]">
+                {Number(row.inAmount) > 0 ? `+${money(row.inAmount)}` : '—'}
+              </span>
+              <span className="text-right tabular-nums text-[#9b1c1c]">
+                {Number(row.outAmount) > 0 ? `-${money(row.outAmount)}` : '—'}
+              </span>
+              <span className="text-right font-semibold tabular-nums">
+                {money(row.runningBalance)}
+              </span>
+              <div className="flex justify-end gap-1">
+                {row.source === 'MANUAL' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setEditingRow(row);
+                        setMode('manual');
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-canvas text-charcoal transition hover:bg-surface"
+                      title={t.edit}
+                      aria-label={t.edit}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setConfirmDelete(row);
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-error/25 bg-canvas text-[#9b1c1c] transition hover:bg-tint-rose"
+                      title={t.delete}
+                      aria-label={t.delete}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="space-y-2 md:hidden">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-ink">{row.subject}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-steel">
+                    <span>{new Date(row.date).toLocaleDateString()}</span>
+                    <span>·</span>
+                    <span className="font-medium text-charcoal">
+                      {row.account}
+                    </span>
+                    <span className="rounded-sm bg-tint-gray px-1.5 py-0.5 text-[10px] font-medium text-slate">
+                      {row.source}
+                    </span>
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 text-sm font-semibold tabular-nums ${
+                    Number(row.inAmount) > 0
+                      ? 'text-[#0e6b22]'
+                      : 'text-[#9b1c1c]'
+                  }`}
+                >
+                  {Number(row.inAmount) > 0
+                    ? `+${money(row.inAmount)}`
+                    : `-${money(row.outAmount)}`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                <span className="text-steel">
+                  {t.total}:{' '}
+                  <b className="tabular-nums text-ink">
+                    {money(row.runningBalance)}
+                  </b>
+                </span>
+                {row.source === 'MANUAL' ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setEditingRow(row);
+                        setMode('manual');
+                      }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-hairline bg-canvas text-charcoal"
+                      title={t.edit}
+                      aria-label={t.edit}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setConfirmDelete(row);
+                      }}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-error/25 bg-canvas text-[#9b1c1c]"
+                      title={t.delete}
+                      aria-label={t.delete}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
         ))}
@@ -414,11 +482,11 @@ export default function LedgerClient({ data, locale }: Props) {
       </div>
 
       {mode && (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/35 backdrop-blur-[1px] sm:items-center sm:p-4">
           <form
             key={editingRow?.id ?? mode}
             action={submit}
-            className="w-full max-w-lg space-y-3 rounded-t-xl bg-canvas p-5 sm:rounded-lg"
+            className="max-h-[90dvh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-xl bg-canvas p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-lg sm:pb-5"
           >
             <h2 className="text-xl font-semibold">
               {mode === 'manual'

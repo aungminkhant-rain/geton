@@ -41,6 +41,8 @@
 html,
 body {
   min-height: 100%;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -51,6 +53,12 @@ body {
   letter-spacing: 0;
   font-weight: 400;
   line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a,
+button {
+  touch-action: manipulation;
 }
 
 button,
@@ -59,6 +67,23 @@ select,
 textarea {
   font: inherit;
   letter-spacing: 0;
+}
+
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='color']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .mm {

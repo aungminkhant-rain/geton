@@ -352,7 +352,7 @@ export default function OrdersClient({ data, locale }: Props) {
         <RefreshButton locale={locale} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <SummaryCard
           label={t.pending}
           value={data.summary.pending}
@@ -371,7 +371,7 @@ export default function OrdersClient({ data, locale }: Props) {
         />
       </div>
 
-      <div className="overflow-x-auto border-b border-hairline">
+      <div className="no-scrollbar overflow-x-auto border-b border-hairline">
         <div className="flex min-w-max">
           {t.tabs.map((label, index) => (
             <button
@@ -471,15 +471,19 @@ export default function OrdersClient({ data, locale }: Props) {
               </Badge>
               <Badge tone={statusTone(row.paymentStatus)}>{row.paymentStatus}</Badge>
             </span>
-            <span className="tabular-nums md:text-right">{money(row.grandTotal)}</span>
+            <span className="tabular-nums md:text-right">
+              <span className="mr-1 text-xs text-steel md:hidden">{t.total}:</span>
+              {money(row.grandTotal)}
+            </span>
             <span
               className={`font-semibold tabular-nums md:text-right ${
                 Number(row.balanceDue) > 0 ? 'text-[#9b1c1c]' : 'text-[#0e6b22]'
               }`}
             >
+              <span className="mr-1 text-xs font-normal text-steel md:hidden">{t.balance}:</span>
               {money(row.balanceDue)}
             </span>
-            <span className="text-sm text-link-blue md:text-right">{t.detail}</span>
+            <span className="text-sm font-medium text-link-blue md:text-right">{t.detail}</span>
           </button>
         ))}
         {filtered.length === 0 ? (
@@ -488,8 +492,8 @@ export default function OrdersClient({ data, locale }: Props) {
       </div>
 
       {selected ? (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-xl bg-canvas p-5 sm:rounded-lg">
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/35 backdrop-blur-[1px] sm:items-center sm:p-4">
+          <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-xl bg-canvas p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-lg sm:pb-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-mono text-xs">{selected.invoiceNo}</p>

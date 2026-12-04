@@ -18,14 +18,19 @@ import {
   Pencil,
   Search,
   SlidersHorizontal,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
 import {
   adjustStock,
   createColor,
   createProduct,
+  deleteColor,
+  deleteProduct,
+  deleteVariant,
   generateVariants,
   getMovements,
+  updateColor,
   updateProduct,
   type ActionResult,
 } from '@/actions/stock.actions';
@@ -66,6 +71,17 @@ const copy = {
     editProduct: 'Edit Product',
     generate: 'Add Variants',
     addColor: 'Add Color',
+    editColor: 'Edit Color',
+    delete: 'Delete',
+    deleting: 'Deleting…',
+    deleted: 'Deleted successfully.',
+    confirmDeleteTitle: 'Confirm permanent delete',
+    confirmDeleteProduct:
+      'Delete this product and its unused variants? Products with sales, purchase orders, or returns are protected and cannot be deleted.',
+    confirmDeleteVariant:
+      'Delete this SKU variant? Variants with sales, purchase orders, or returns cannot be deleted.',
+    confirmDeleteColor:
+      'Delete this color? Colors currently used by product variants cannot be deleted.',
     adjust: 'Update Stock',
     history: 'Movement History',
     save: 'Save',
@@ -146,6 +162,17 @@ const copy = {
     editProduct: 'ကုန်ပစ္စည်းပြင်ရန်',
     generate: 'မျိုးကွဲထပ်ထည့်ရန်',
     addColor: 'အရောင်ထည့်ရန်',
+    editColor: 'အရောင်ပြင်ရန်',
+    delete: 'ဖျက်မည်',
+    deleting: 'ဖျက်နေသည်…',
+    deleted: 'အောင်မြင်စွာဖျက်ပြီးပါပြီ။',
+    confirmDeleteTitle: 'အပြီးဖျက်ရန် အတည်ပြုပါ',
+    confirmDeleteProduct:
+      'ဤကုန်ပစ္စည်းနှင့် အသုံးမပြုရသေးသော မျိုးကွဲများကို ဖျက်မည်လား? အရောင်း၊ ဝယ်ယူမှု သို့မဟုတ် ပြန်အမ်းမှုရှိပြီးသော ပစ္စည်းများကို မဖျက်နိုင်ပါ။',
+    confirmDeleteVariant:
+      'ဤ SKU မျိုးကွဲကို ဖျက်မည်လား? အရောင်း၊ ဝယ်ယူမှု သို့မဟုတ် ပြန်အမ်းမှုရှိပြီးသော မျိုးကွဲများကို မဖျက်နိုင်ပါ။',
+    confirmDeleteColor:
+      'ဤအရောင်ကို ဖျက်မည်လား? ကုန်ပစ္စည်းမျိုးကွဲများတွင် အသုံးပြုနေသော အရောင်များကို မဖျက်နိုင်ပါ။',
     adjust: 'စတော့ပြင်ရန်',
     history: 'လှုပ်ရှားမှုမှတ်တမ်း',
     save: 'သိမ်းမည်',
@@ -287,6 +314,15 @@ export function StockClient({ data, locale }: Props) {
   const [editingProduct, setEditingProduct] = useState<
     StockData['products'][number] | null
   >(null);
+  const [editingColor, setEditingColor] = useState<
+    StockData['colors'][number] | null
+  >(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    kind: 'product' | 'variant' | 'color';
+    id: string;
+    label: string;
+    description: string;
+  } | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [pending, startTransition] = useTransition();
@@ -319,7 +355,7 @@ export function StockClient({ data, locale }: Props) {
 
   const run = (
     operation: Promise<ActionResult<unknown>>,
-    success = t.confirm,
+    success: string = t.confirm,
   ) => {
     if (lock.current) return;
     lock.current = true;
@@ -334,6 +370,8 @@ export function StockClient({ data, locale }: Props) {
           }
           setMessage(success);
           setModal(null);
+          setEditingColor(null);
+          setConfirmDelete(null);
           router.refresh();
         })
         .catch((reason: unknown) =>
@@ -452,6 +490,7 @@ export function StockClient({ data, locale }: Props) {
           status={status}
           setStatus={setStatus}
           onAdjust={(row) => {
+            setError('');
             setSelected(row);
             setModal('adjust');
           }}
@@ -459,25 +498,63 @@ export function StockClient({ data, locale }: Props) {
             setSelected(row);
             setModal('history');
           }}
+          onDelete={(row) => {
+            setError('');
+            setConfirmDelete({
+              kind: 'variant',
+              id: row.variantId,
+              label: `${row.itemCode} · ${locale === 'en' ? row.nameEn : row.nameMm}`,
+              description: t.confirmDeleteVariant,
+            });
+          }}
         />
       ) : tab === 'products' ? (
         <Products
           data={data}
           locale={locale}
           onEdit={(product) => {
+            setError('');
             setEditingProduct(product);
             setModal('product');
           }}
           onGenerate={(product) => {
+            setError('');
             setEditingProduct(product);
             setModal('variant');
+          }}
+          onDelete={(product) => {
+            setError('');
+            setConfirmDelete({
+              kind: 'product',
+              id: product.id,
+              label: `${product.categoryCode}-${String(product.seqNumber).padStart(3, '0')} · ${locale === 'en' ? product.nameEn : product.nameMm}`,
+              description: t.confirmDeleteProduct,
+            });
           }}
         />
       ) : (
         <Colors
           data={data}
           locale={locale}
-          onAdd={() => setModal('color')}
+          onAdd={() => {
+            setError('');
+            setEditingColor(null);
+            setModal('color');
+          }}
+          onEdit={(item) => {
+            setError('');
+            setEditingColor(item);
+            setModal('color');
+          }}
+          onDelete={(item) => {
+            setError('');
+            setConfirmDelete({
+              kind: 'color',
+              id: item.id,
+              label: `${item.code} · ${locale === 'en' ? item.nameEn : item.nameMm}`,
+              description: t.confirmDeleteColor,
+            });
+          }}
         />
       )}
 
@@ -510,9 +587,41 @@ export function StockClient({ data, locale }: Props) {
       {modal === 'color' && (
         <ColorModal
           locale={locale}
+          color={editingColor}
           pending={pending}
-          onClose={() => setModal(null)}
-          onSave={(input) => run(createColor(input))}
+          onClose={() => {
+            setModal(null);
+            setEditingColor(null);
+          }}
+          onSave={(input) =>
+            run(
+              editingColor
+                ? updateColor(editingColor.id, input)
+                : createColor(input),
+            )
+          }
+        />
+      )}
+      {confirmDelete && (
+        <ConfirmDeleteModal
+          locale={locale}
+          label={confirmDelete.label}
+          description={confirmDelete.description}
+          error={error}
+          pending={pending}
+          onClose={() => {
+            setConfirmDelete(null);
+            setError('');
+          }}
+          onConfirm={() => {
+            if (confirmDelete.kind === 'product') {
+              run(deleteProduct(confirmDelete.id), t.deleted);
+            } else if (confirmDelete.kind === 'variant') {
+              run(deleteVariant(confirmDelete.id), t.deleted);
+            } else {
+              run(deleteColor(confirmDelete.id), t.deleted);
+            }
+          }}
         />
       )}
       {modal === 'adjust' && selected && (
@@ -655,6 +764,7 @@ type StockListProps = {
   setStatus: (v: string) => void;
   onAdjust: (row: StockRow) => void;
   onHistory: (row: StockRow) => void;
+  onDelete: (row: StockRow) => void;
 };
 
 function StockList({
@@ -673,6 +783,7 @@ function StockList({
   setStatus,
   onAdjust,
   onHistory,
+  onDelete,
 }: StockListProps) {
   const t = copy[locale];
   const sizes = Array.from(new Set(data.rows.map((row) => row.size))).sort();
@@ -831,6 +942,17 @@ function StockList({
                       >
                         <History size={15} />
                       </button>
+                      {data.role === 'OWNER' && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(row)}
+                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md border border-error/25 text-[#9b1c1c] transition hover:bg-tint-rose"
+                          title={t.delete}
+                          aria-label={t.delete}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -890,14 +1012,25 @@ function StockList({
                     <History size={16} className="mx-auto" />
                   </button>
                   {data.role === 'OWNER' && (
-                    <button
-                      type="button"
-                      onClick={() => onAdjust(row)}
-                      className="inline-flex min-h-10 items-center gap-1 rounded-md border border-hairline-strong px-3 text-xs font-medium text-charcoal"
-                    >
-                      <SlidersHorizontal size={14} />
-                      {t.adjust}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onAdjust(row)}
+                        className="inline-flex min-h-10 items-center gap-1 rounded-md border border-hairline-strong px-3 text-xs font-medium text-charcoal"
+                      >
+                        <SlidersHorizontal size={14} />
+                        {t.adjust}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(row)}
+                        className="min-h-10 min-w-10 rounded-md border border-error/25 p-2 text-[#9b1c1c] hover:bg-tint-rose"
+                        aria-label={t.delete}
+                        title={t.delete}
+                      >
+                        <Trash2 size={15} className="mx-auto" />
+                      </button>
+                    </>
                   )}
                 </span>
               </div>
@@ -918,11 +1051,13 @@ function Products({
   locale,
   onEdit,
   onGenerate,
+  onDelete,
 }: {
   data: StockData;
   locale: 'en' | 'mm';
   onEdit: (p: StockData['products'][number]) => void;
   onGenerate: (p: StockData['products'][number]) => void;
+  onDelete: (p: StockData['products'][number]) => void;
 }) {
   const t = copy[locale];
   const [query, setQuery] = useState('');
@@ -991,7 +1126,7 @@ function Products({
               </p>
             </div>
             {data.role === 'OWNER' && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => onEdit(product)}
@@ -1008,6 +1143,15 @@ function Products({
                   <PackagePlus size={15} />
                   {t.generate}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(product)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-error/30 bg-canvas px-3 text-sm font-medium text-[#9b1c1c] transition hover:bg-tint-rose"
+                  title={t.delete}
+                >
+                  <Trash2 size={15} />
+                  {t.delete}
+                </button>
               </div>
             )}
           </div>
@@ -1021,10 +1165,14 @@ function Colors({
   data,
   locale,
   onAdd,
+  onEdit,
+  onDelete,
 }: {
   data: StockData;
   locale: 'en' | 'mm';
   onAdd?: () => void;
+  onEdit?: (color: StockData['colors'][number]) => void;
+  onDelete?: (color: StockData['colors'][number]) => void;
 }) {
   const t = copy[locale];
   return (
@@ -1045,22 +1193,50 @@ function Colors({
         {data.colors.map((color) => (
           <div
             key={color.id}
-            className="flex items-center gap-3 rounded-lg border border-hairline bg-surface-soft p-3 transition hover:border-hairline-strong"
+            className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-soft p-3 transition hover:border-hairline-strong"
           >
-            <span
-              className="h-8 w-8 shrink-0 rounded-full border border-hairline-strong shadow-inner"
-              style={{
-                backgroundColor: color.hexCode || '#f0eeec',
-              }}
-            />
-            <div>
-              <p className="font-mono text-xs font-medium text-charcoal">
-                {color.code}
-              </p>
-              <p className="text-sm text-ink">
-                {locale === 'en' ? color.nameEn : color.nameMm}
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                className="h-8 w-8 shrink-0 rounded-full border border-hairline-strong shadow-inner"
+                style={{
+                  backgroundColor: color.hexCode || '#f0eeec',
+                }}
+              />
+              <div className="min-w-0">
+                <p className="font-mono text-xs font-medium text-charcoal">
+                  {color.code}
+                </p>
+                <p className="truncate text-sm text-ink">
+                  {locale === 'en' ? color.nameEn : color.nameMm}
+                </p>
+              </div>
             </div>
+            {data.role === 'OWNER' && (
+              <div className="flex shrink-0 items-center gap-1">
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(color)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-canvas text-charcoal transition hover:bg-surface"
+                    title={t.editColor}
+                    aria-label={t.editColor}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                )}
+                {onDelete && color.code !== 'STD' && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(color)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-error/25 bg-canvas text-[#9b1c1c] transition hover:bg-tint-rose"
+                    title={t.delete}
+                    aria-label={t.delete}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -1596,25 +1772,28 @@ function VariantModal({
 
 function ColorModal({
   locale,
+  color,
   pending,
   onClose,
   onSave,
 }: ModalProps & {
+  color?: StockData['colors'][number] | null;
   onSave: (input: Parameters<typeof createColor>[0]) => void;
 }) {
   const t = copy[locale];
-  const [code, setCode] = useState('');
-  const [nameEn, setNameEn] = useState('');
-  const [nameMm, setNameMm] = useState('');
-  const [hex, setHex] = useState('#0A1530');
+  const [code, setCode] = useState(color?.code ?? '');
+  const [nameEn, setNameEn] = useState(color?.nameEn ?? '');
+  const [nameMm, setNameMm] = useState(color?.nameMm ?? '');
+  const [hex, setHex] = useState(color?.hexCode ?? '#0A1530');
   return (
-    <Modal title={t.addColor} onClose={onClose}>
+    <Modal title={color ? t.editColor : t.addColor} onClose={onClose}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Code">
           <Input
             value={code}
             maxLength={4}
             placeholder="BLK"
+            disabled={color?.code === 'STD'}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
           />
         </Field>
@@ -1651,7 +1830,7 @@ function ColorModal({
         </button>
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || !code.trim() || !nameEn.trim() || !nameMm.trim()}
           onClick={() =>
             onSave({ code, nameEn, nameMm, hexCode: hex.trim() || null })
           }
@@ -1659,6 +1838,62 @@ function ColorModal({
         >
           {pending ? t.saving : t.save}
         </button>
+      </div>
+    </Modal>
+  );
+}
+
+function ConfirmDeleteModal({
+  locale,
+  label,
+  description,
+  error,
+  pending,
+  onClose,
+  onConfirm,
+}: ModalProps & {
+  label: string;
+  description: string;
+  error?: string;
+  onConfirm: () => void;
+}) {
+  const t = copy[locale];
+  return (
+    <Modal title={t.confirmDeleteTitle} onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex items-start gap-3 rounded-lg border border-error/25 bg-tint-rose/60 p-3.5 text-[#9b1c1c]">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <div className="min-w-0 text-sm">
+            <p className="font-semibold">{label}</p>
+            <p className="mt-1 text-xs leading-relaxed text-[#7f1d1d]">
+              {description}
+            </p>
+          </div>
+        </div>
+        {error ? (
+          <p className="flex items-center gap-2 rounded-md border border-error/30 bg-tint-rose px-3 py-2 text-xs font-medium text-[#9b1c1c]">
+            <AlertTriangle size={14} className="shrink-0" />
+            {error}
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm font-medium text-charcoal hover:bg-surface"
+          >
+            {t.cancel}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onConfirm}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-error px-5 text-sm font-medium text-white transition hover:bg-[#c92a2a] disabled:opacity-60"
+          >
+            <Trash2 size={15} />
+            {pending ? t.deleting : t.delete}
+          </button>
+        </div>
       </div>
     </Modal>
   );

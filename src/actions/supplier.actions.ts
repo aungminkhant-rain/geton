@@ -154,9 +154,52 @@ export async function updateSupplier(
       entityId: supplier.id,
       summary: `Updated supplier ${supplier.name}`,
     });
-  });
+  }, TX_OPTIONS);
 
   revalidateSupplierViews();
+}
+
+export async function deleteSupplier(
+  supplierId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireOwner();
+  try {
+    assertOwner(user);
+    const id = z.string().uuid().parse(supplierId);
+
+    await prisma.$transaction(async (tx) => {
+      const supplier = await tx.supplier.findUnique({
+        where: { id },
+        include: { _count: { select: { purchaseOrders: true } } },
+      });
+      if (!supplier) fail('Supplier not found');
+      if (supplier._count.purchaseOrders > 0) {
+        fail('Cannot delete a supplier with purchase orders');
+      }
+
+      await tx.supplier.delete({ where: { id } });
+
+      await logSystemEvent(tx, {
+        branchId: user.branchId,
+        actorUserId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'SUPPLIER_DELETED',
+        entityType: 'SUPPLIER',
+        entityId: id,
+        summary: `Deleted supplier ${supplier.name}`,
+      });
+    }, TX_OPTIONS);
+
+    revalidateSupplierViews();
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error ? error.message : 'Unable to delete supplier',
+    };
+  }
 }
 
 export async function createPurchaseOrder(

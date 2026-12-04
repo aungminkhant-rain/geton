@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Trash2 } from 'lucide-react';
+import { AlertTriangle, Pencil, Trash2 } from 'lucide-react';
 import {
   createPurchaseOrder,
   createSupplier,
+  deleteSupplier,
   recordSupplierPayment,
   updateSupplier,
 } from '@/actions/supplier.actions';
@@ -34,6 +35,12 @@ const copy = {
     addSupplier: '+ Add Supplier',
     editSupplier: 'Edit Supplier',
     addSupplierTitle: 'Add Supplier',
+    edit: 'Edit',
+    delete: 'Delete',
+    deleting: 'Deleting…',
+    confirmDeleteTitle: 'Confirm permanent delete',
+    confirmDeleteSupplier:
+      'Delete this supplier? Suppliers with recorded purchase orders cannot be deleted.',
     recordPayment: 'Record Payment',
     recordPaymentTitle: 'Record Supplier Payment',
     total: 'Total',
@@ -73,6 +80,12 @@ const copy = {
     addSupplier: '+ ပေးသွင်းသူထည့်မည်',
     editSupplier: 'ပေးသွင်းသူပြင်မည်',
     addSupplierTitle: 'ပေးသွင်းသူအသစ်ထည့်ရန်',
+    edit: 'ပြင်ရန်',
+    delete: 'ဖျက်မည်',
+    deleting: 'ဖျက်နေသည်…',
+    confirmDeleteTitle: 'အပြီးဖျက်ရန် အတည်ပြုပါ',
+    confirmDeleteSupplier:
+      'ဤပေးသွင်းသူကို ဖျက်မည်လား? ဝယ်ယူအော်ဒါမှတ်တမ်းရှိပြီးသော ပေးသွင်းသူများကို မဖျက်နိုင်ပါ။',
     recordPayment: 'ငွေပေးချေမှုမှတ်မည်',
     recordPaymentTitle: 'ပေးသွင်းသူသို့ ငွေပေးချေရန်',
     total: 'စုစုပေါင်း',
@@ -124,6 +137,9 @@ export default function SuppliersClient({ data, locale }: Props) {
   const [supplier, setSupplier] = useState<
     SupplierData['suppliers'][number] | null
   >(null);
+  const [confirmDelete, setConfirmDelete] = useState<
+    SupplierData['suppliers'][number] | null
+  >(null);
   const [modal, setModal] = useState<'po' | 'supplier' | 'payment' | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [pending, startTransition] = useTransition();
@@ -132,7 +148,11 @@ export default function SuppliersClient({ data, locale }: Props) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || lock.current) return;
-      if (modal) {
+      if (confirmDelete) {
+        setConfirmDelete(null);
+        setError('');
+      } else if (modal) {
+        if (modal === 'supplier') setSupplier(null);
         setModal(null);
         setError('');
       } else if (selected) {
@@ -143,7 +163,7 @@ export default function SuppliersClient({ data, locale }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [modal, selected, supplier]);
+  }, [confirmDelete, modal, selected, supplier]);
 
   const orders = useMemo(
     () =>
@@ -242,6 +262,30 @@ export default function SuppliersClient({ data, locale }: Props) {
         })
         .catch((e: unknown) =>
           setError(e instanceof Error ? e.message : 'Unable to save'),
+        )
+        .finally(() => {
+          lock.current = false;
+        });
+    });
+  };
+
+  const handleDeleteSupplier = () => {
+    if (!confirmDelete || lock.current) return;
+    lock.current = true;
+    setError('');
+    startTransition(() => {
+      void deleteSupplier(confirmDelete.id)
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+          setConfirmDelete(null);
+          setSupplier(null);
+          router.refresh();
+        })
+        .catch((e: unknown) =>
+          setError(e instanceof Error ? e.message : 'Unable to delete'),
         )
         .finally(() => {
           lock.current = false;
@@ -430,26 +474,66 @@ export default function SuppliersClient({ data, locale }: Props) {
                 row.phone.includes(query),
             )
             .map((row) => (
-              <button
-                type="button"
+              <div
                 key={row.id}
-                onClick={() => setSupplier(row)}
-                className="rounded-lg border border-hairline bg-canvas p-4 text-left hover:bg-surface-soft"
+                className="ui-card flex flex-col justify-between p-4"
               >
-                <div className="flex justify-between gap-2">
-                  <span className="font-medium">{row.name}</span>
-                  <span className="text-sm tabular-nums text-warning">
-                    {money(row.balanceDue)}
-                  </span>
+                <button
+                  type="button"
+                  onClick={() => setSupplier(row)}
+                  className="w-full text-left"
+                >
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium text-ink">{row.name}</span>
+                    <span
+                      className={`text-sm font-semibold tabular-nums ${
+                        Number(row.balanceDue) > 0
+                          ? 'text-[#9b1c1c]'
+                          : 'text-[#0e6b22]'
+                      }`}
+                    >
+                      {money(row.balanceDue)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-steel">
+                    {[row.phone, row.address].filter(Boolean).join(' · ') || '—'}
+                  </p>
+                </button>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline-soft pt-3">
+                  <p className="text-xs text-steel">
+                    {row.poCount} POs · {t.purchased}{' '}
+                    {money(row.totalPurchased)} · {t.paid}{' '}
+                    {money(row.totalPaid)}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSupplier(row);
+                        setError('');
+                        setModal('supplier');
+                      }}
+                      className="inline-flex h-8 items-center gap-1 rounded-md border border-hairline-strong bg-canvas px-2.5 text-xs font-medium text-charcoal transition hover:bg-surface"
+                      title={t.editSupplier}
+                    >
+                      <Pencil size={12} />
+                      {t.edit}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setConfirmDelete(row);
+                      }}
+                      className="inline-flex h-8 items-center gap-1 rounded-md border border-error/25 bg-canvas px-2.5 text-xs font-medium text-[#9b1c1c] transition hover:bg-tint-rose"
+                      title={t.delete}
+                    >
+                      <Trash2 size={12} />
+                      {t.delete}
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-1 text-sm text-steel">
-                  {[row.phone, row.address].filter(Boolean).join(' · ') || '—'}
-                </p>
-                <p className="mt-3 text-xs text-steel">
-                  {row.poCount} POs · {t.purchased} {money(row.totalPurchased)} ·{' '}
-                  {t.paid} {money(row.totalPaid)}
-                </p>
-              </button>
+              </div>
             ))}
           <button
             type="button"
@@ -575,16 +659,30 @@ export default function SuppliersClient({ data, locale }: Props) {
               {t.purchased} {money(supplier.totalPurchased)} · {t.paid}{' '}
               {money(supplier.totalPaid)} · {t.due} {money(supplier.balanceDue)}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setError('');
-                setModal('supplier');
-              }}
-              className="mt-5 min-h-11 rounded-md bg-primary px-4 text-sm text-white hover:bg-primary-hover"
-            >
-              {t.editSupplier}
-            </button>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setModal('supplier');
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-primary px-4 text-sm text-white hover:bg-primary-hover"
+              >
+                <Pencil size={14} />
+                {t.editSupplier}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setConfirmDelete(supplier);
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-error/30 bg-canvas px-4 text-sm font-medium text-[#9b1c1c] transition hover:bg-tint-rose"
+              >
+                <Trash2 size={14} />
+                {t.delete}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -592,6 +690,7 @@ export default function SuppliersClient({ data, locale }: Props) {
       {modal && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
           <form
+            key={`${modal}-${supplier?.id ?? selected?.id ?? 'new'}`}
             action={
               modal === 'po'
                 ? submitPo
@@ -820,6 +919,7 @@ export default function SuppliersClient({ data, locale }: Props) {
               <button
                 type="button"
                 onClick={() => {
+                  if (modal === 'supplier') setSupplier(null);
                   setModal(null);
                   setError('');
                 }}
@@ -839,6 +939,51 @@ export default function SuppliersClient({ data, locale }: Props) {
             </div>
             {error && <p className="text-sm text-error">{error}</p>}
           </form>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-primary/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md space-y-4 rounded-t-xl border border-hairline bg-canvas p-5 shadow-xl sm:rounded-lg">
+            <h2 className="text-lg font-semibold text-primary">
+              {t.confirmDeleteTitle}
+            </h2>
+            <div className="flex items-start gap-3 rounded-lg border border-error/25 bg-tint-rose/60 p-3.5 text-[#9b1c1c]">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              <div className="min-w-0 text-sm">
+                <p className="font-semibold">{confirmDelete.name}</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#7f1d1d]">
+                  {t.confirmDeleteSupplier}
+                </p>
+              </div>
+            </div>
+            {error ? (
+              <p className="rounded-md border border-error/30 bg-tint-rose px-3 py-2 text-xs font-medium text-[#9b1c1c]">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDelete(null);
+                  setError('');
+                }}
+                className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm font-medium text-charcoal hover:bg-surface"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={handleDeleteSupplier}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-error px-5 text-sm font-medium text-white transition hover:bg-[#c92a2a] disabled:opacity-60"
+              >
+                <Trash2 size={15} />
+                {pending ? t.deleting : t.delete}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { AlertTriangle, Pencil, Trash2 } from 'lucide-react';
 import {
+  deleteManualLedgerEntry,
   recordAccountTransfer,
   recordManualLedgerEntry,
+  updateManualLedgerEntry,
 } from '@/actions/owner-finance.actions';
 import { NumberInput } from '@/components/shared/number-input';
 import { RefreshButton } from '@/components/shared/refresh-button';
@@ -43,9 +46,16 @@ const copy = {
     total: 'Total',
     noRows: 'No ledger entries match these filters.',
     manualTitle: 'Manual ledger entry',
+    editManualTitle: 'Edit manual ledger entry',
     transferTitle: 'Account transfer',
     amount: 'Amount',
     subjectPlaceholder: 'Subject / note',
+    edit: 'Edit',
+    delete: 'Delete',
+    deleting: 'Deleting…',
+    confirmDeleteTitle: 'Confirm permanent delete',
+    confirmDeleteBody:
+      'Delete this manual ledger entry? Running balances for this account will be recalculated automatically. Entries in locked accounting periods cannot be deleted.',
     cancel: 'Cancel',
     save: 'Save',
     saving: 'Saving…',
@@ -68,9 +78,16 @@ const copy = {
     total: 'လက်ကျန်',
     noRows: 'ကိုက်ညီသော ငွေစာရင်းမှတ်တမ်း မရှိပါ။',
     manualTitle: 'ငွေစာရင်း လက်ဖြင့်ထည့်သွင်းရန်',
+    editManualTitle: 'ငွေစာရင်းမှတ်တမ်းပြင်ရန်',
     transferTitle: 'အကောင့်အချင်းချင်း လွှဲပြောင်းရန်',
     amount: 'ပမာဏ',
     subjectPlaceholder: 'အကြောင်းအရာ / မှတ်ချက်',
+    edit: 'ပြင်ရန်',
+    delete: 'ဖျက်မည်',
+    deleting: 'ဖျက်နေသည်…',
+    confirmDeleteTitle: 'အပြီးဖျက်ရန် အတည်ပြုပါ',
+    confirmDeleteBody:
+      'ဤလက်ဖြင့်ထည့်ထားသော ငွေစာရင်းမှတ်တမ်းကို ဖျက်မည်လား? အကောင့်လက်ကျန်ငွေကို အလိုအလျောက် ပြန်တွက်ပေးပါမည်။ ပိတ်ထားသော စာရင်းကာလအတွင်းရှိ မှတ်တမ်းများကို မဖျက်နိုင်ပါ။',
     cancel: 'မလုပ်တော့ပါ',
     save: 'သိမ်းမည်',
     saving: 'သိမ်းဆည်းနေသည်…',
@@ -99,20 +116,28 @@ export default function LedgerClient({ data, locale }: Props) {
   const [source, setSource] = useState('ALL');
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'manual' | 'transfer' | null>(null);
+  const [editingRow, setEditingRow] = useState<
+    FinanceData['rows'][number] | null
+  >(null);
+  const [confirmDelete, setConfirmDelete] = useState<
+    FinanceData['rows'][number] | null
+  >(null);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!mode) return;
+    if (!mode && !confirmDelete) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !lock.current) {
         setMode(null);
+        setEditingRow(null);
+        setConfirmDelete(null);
         setError('');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode]);
+  }, [mode, confirmDelete]);
 
   const rows = useMemo(
     () =>
@@ -131,16 +156,28 @@ export default function LedgerClient({ data, locale }: Props) {
     setError('');
     const action =
       mode === 'manual'
-        ? recordManualLedgerEntry({
-            entryDate: new Date(String(values.get('date'))),
-            account: String(values.get('account')) as
-              | 'KBZPAY'
-              | 'AYAPAY'
-              | 'CASH',
-            direction: String(values.get('direction')) as 'IN' | 'OUT',
-            amount: Number(values.get('amount')),
-            subject: String(values.get('subject')),
-          })
+        ? editingRow
+          ? updateManualLedgerEntry({
+              entryId: editingRow.id,
+              entryDate: new Date(String(values.get('date'))),
+              account: String(values.get('account')) as
+                | 'KBZPAY'
+                | 'AYAPAY'
+                | 'CASH',
+              direction: String(values.get('direction')) as 'IN' | 'OUT',
+              amount: Number(values.get('amount')),
+              subject: String(values.get('subject')),
+            })
+          : recordManualLedgerEntry({
+              entryDate: new Date(String(values.get('date'))),
+              account: String(values.get('account')) as
+                | 'KBZPAY'
+                | 'AYAPAY'
+                | 'CASH',
+              direction: String(values.get('direction')) as 'IN' | 'OUT',
+              amount: Number(values.get('amount')),
+              subject: String(values.get('subject')),
+            })
         : recordAccountTransfer({
             entryDate: new Date(String(values.get('date'))),
             fromAccount: String(values.get('from')) as
@@ -153,12 +190,40 @@ export default function LedgerClient({ data, locale }: Props) {
           });
     startTransition(() => {
       void action
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setMode(null);
+          setEditingRow(null);
           router.refresh();
         })
         .catch((e: unknown) =>
           setError(e instanceof Error ? e.message : 'Unable to save'),
+        )
+        .finally(() => {
+          lock.current = false;
+        });
+    });
+  };
+
+  const handleDelete = () => {
+    if (!confirmDelete || lock.current) return;
+    lock.current = true;
+    setError('');
+    startTransition(() => {
+      void deleteManualLedgerEntry(confirmDelete.id)
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+          setConfirmDelete(null);
+          router.refresh();
+        })
+        .catch((e: unknown) =>
+          setError(e instanceof Error ? e.message : 'Unable to delete'),
         )
         .finally(() => {
           lock.current = false;
@@ -179,6 +244,7 @@ export default function LedgerClient({ data, locale }: Props) {
             type="button"
             onClick={() => {
               setError('');
+              setEditingRow(null);
               setMode('manual');
             }}
             className="min-h-11 rounded-md bg-primary px-4 text-sm text-white hover:bg-primary-hover"
@@ -189,6 +255,7 @@ export default function LedgerClient({ data, locale }: Props) {
             type="button"
             onClick={() => {
               setError('');
+              setEditingRow(null);
               setMode('transfer');
             }}
             className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm hover:bg-surface"
@@ -278,7 +345,7 @@ export default function LedgerClient({ data, locale }: Props) {
       </div>
 
       <div className="ui-card overflow-hidden">
-        <div className="hidden grid-cols-[1fr_1fr_2fr_1fr_1fr_1fr_1fr] gap-3 bg-surface px-4 py-3 text-xs font-semibold text-steel md:grid">
+        <div className="hidden grid-cols-[1fr_0.9fr_2fr_1fr_1fr_1fr_1fr_76px] gap-3 bg-surface px-4 py-3 text-xs font-semibold text-steel md:grid">
           <span>{t.date}</span>
           <span>{t.account}</span>
           <span>{t.subject}</span>
@@ -286,11 +353,12 @@ export default function LedgerClient({ data, locale }: Props) {
           <span className="text-right">{t.in}</span>
           <span className="text-right">{t.out}</span>
           <span className="text-right">{t.total}</span>
+          <span />
         </div>
         {rows.map((row) => (
           <div
             key={row.id}
-            className="grid gap-2 border-b border-hairline-soft p-4 md:grid-cols-[1fr_1fr_2fr_1fr_1fr_1fr_1fr] md:items-center md:gap-3"
+            className="grid gap-2 border-b border-hairline-soft p-4 md:grid-cols-[1fr_0.9fr_2fr_1fr_1fr_1fr_1fr_76px] md:items-center md:gap-3"
           >
             <span className="text-sm">
               {new Date(row.date).toLocaleDateString()}
@@ -307,6 +375,37 @@ export default function LedgerClient({ data, locale }: Props) {
             <span className="text-right font-semibold tabular-nums">
               {money(row.runningBalance)}
             </span>
+            <div className="flex justify-end gap-1">
+              {row.source === 'MANUAL' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setEditingRow(row);
+                      setMode('manual');
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-canvas text-charcoal transition hover:bg-surface"
+                    title={t.edit}
+                    aria-label={t.edit}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setConfirmDelete(row);
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-error/25 bg-canvas text-[#9b1c1c] transition hover:bg-tint-rose"
+                    title={t.delete}
+                    aria-label={t.delete}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </>
+              ) : null}
+            </div>
           </div>
         ))}
         {rows.length === 0 ? (
@@ -317,21 +416,29 @@ export default function LedgerClient({ data, locale }: Props) {
       {mode && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
           <form
+            key={editingRow?.id ?? mode}
             action={submit}
             className="w-full max-w-lg space-y-3 rounded-t-xl bg-canvas p-5 sm:rounded-lg"
           >
             <h2 className="text-xl font-semibold">
-              {mode === 'manual' ? t.manualTitle : t.transferTitle}
+              {mode === 'manual'
+                ? editingRow
+                  ? t.editManualTitle
+                  : t.manualTitle
+                : t.transferTitle}
             </h2>
             <input
               name="date"
               type="date"
               required
-              defaultValue={todayLocalIso()}
+              defaultValue={
+                editingRow ? editingRow.date.slice(0, 10) : todayLocalIso()
+              }
               className="h-11 w-full rounded-md border border-hairline-strong px-3"
             />
             <select
               name={mode === 'manual' ? 'account' : 'from'}
+              defaultValue={editingRow?.account ?? 'CASH'}
               className="h-11 w-full rounded-md border border-hairline-strong px-3"
             >
               <option value="CASH">Cash</option>
@@ -352,6 +459,13 @@ export default function LedgerClient({ data, locale }: Props) {
             {mode === 'manual' && (
               <select
                 name="direction"
+                defaultValue={
+                  editingRow
+                    ? Number(editingRow.inAmount) > 0
+                      ? 'IN'
+                      : 'OUT'
+                    : 'IN'
+                }
                 className="h-11 w-full rounded-md border border-hairline-strong px-3"
               >
                 <option value="IN">{t.in} (IN)</option>
@@ -363,6 +477,13 @@ export default function LedgerClient({ data, locale }: Props) {
               min="1"
               step="any"
               required
+              defaultValue={
+                editingRow
+                  ? Number(editingRow.inAmount) > 0
+                    ? editingRow.inAmount
+                    : editingRow.outAmount
+                  : ''
+              }
               placeholder={t.amount}
               className="h-11 w-full rounded-md border border-hairline-strong px-3 tabular-nums"
             />
@@ -370,6 +491,7 @@ export default function LedgerClient({ data, locale }: Props) {
               name="subject"
               required={mode === 'manual'}
               maxLength={240}
+              defaultValue={editingRow?.subject ?? ''}
               placeholder={t.subjectPlaceholder}
               className="h-11 w-full rounded-md border border-hairline-strong px-3"
             />
@@ -378,6 +500,7 @@ export default function LedgerClient({ data, locale }: Props) {
                 type="button"
                 onClick={() => {
                   setMode(null);
+                  setEditingRow(null);
                   setError('');
                 }}
                 className="min-h-11 flex-1 rounded-md border border-hairline-strong"
@@ -394,6 +517,57 @@ export default function LedgerClient({ data, locale }: Props) {
             </div>
             {error && <p className="text-sm text-error">{error}</p>}
           </form>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md space-y-4 rounded-t-xl border border-hairline bg-canvas p-5 shadow-xl sm:rounded-lg">
+            <h2 className="text-lg font-semibold text-primary">
+              {t.confirmDeleteTitle}
+            </h2>
+            <div className="flex items-start gap-3 rounded-lg border border-error/25 bg-tint-rose/60 p-3.5 text-[#9b1c1c]">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              <div className="min-w-0 text-sm">
+                <p className="font-semibold">
+                  {confirmDelete.subject} (
+                  {Number(confirmDelete.inAmount) > 0
+                    ? `+${money(confirmDelete.inAmount)}`
+                    : `-${money(confirmDelete.outAmount)}`}
+                  )
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#7f1d1d]">
+                  {t.confirmDeleteBody}
+                </p>
+              </div>
+            </div>
+            {error ? (
+              <p className="rounded-md border border-error/30 bg-tint-rose px-3 py-2 text-xs font-medium text-[#9b1c1c]">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDelete(null);
+                  setError('');
+                }}
+                className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm font-medium text-charcoal hover:bg-surface"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={handleDelete}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-error px-5 text-sm font-medium text-white transition hover:bg-[#c92a2a] disabled:opacity-60"
+              >
+                <Trash2 size={15} />
+                {pending ? t.deleting : t.delete}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

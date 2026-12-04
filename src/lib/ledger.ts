@@ -123,6 +123,39 @@ export async function postLedgerEntry(
 }
 
 /**
+ * Recomputes chronological running balances for a branch payment account
+ * inside an existing transaction (used after editing/deleting manual or
+ * expense ledger rows so every subsequent running balance stays exact).
+ */
+export async function recalculateAccountBalances(
+  tx: Prisma.TransactionClient,
+  branchId: string,
+  account: PaymentMethod,
+): Promise<void> {
+  const rows = await tx.paymentLedger.findMany({
+    where: { branchId, account },
+    orderBy: [{ entryDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      inAmount: true,
+      outAmount: true,
+      runningBalance: true,
+    },
+  });
+
+  let running = new Prisma.Decimal(0);
+  for (const row of rows) {
+    running = running.add(row.inAmount).sub(row.outAmount);
+    if (!running.eq(row.runningBalance)) {
+      await tx.paymentLedger.update({
+        where: { id: row.id },
+        data: { runningBalance: running },
+      });
+    }
+  }
+}
+
+/**
  * Retries a transaction on PostgreSQL / Prisma unique-constraint collisions
  * (P2002) when generating sequential document numbers (invoices, POs).
  */

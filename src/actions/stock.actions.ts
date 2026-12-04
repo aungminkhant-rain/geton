@@ -387,6 +387,249 @@ export async function createColor(
   }
 }
 
+export async function updateColor(
+  colorId: string,
+  input: z.input<typeof colorSchema>,
+): Promise<ActionResult> {
+  const user = await requireOwner();
+  try {
+    assertOwner(user);
+    const id = z.string().uuid().parse(colorId);
+    const data = colorSchema.parse(input);
+
+    await prisma.$transaction(async (tx) => {
+      const existing = await tx.color.findUnique({
+        where: { id },
+        include: { _count: { select: { variants: true } } },
+      });
+      if (!existing) fail('Color not found');
+
+      if (data.code !== existing.code) {
+        if (existing.code === 'STD') {
+          fail('Cannot rename the default STD color code');
+        }
+        if (existing._count.variants > 0) {
+          fail('Cannot change color code after variants use it');
+        }
+        const dup = await tx.color.findUnique({
+          where: { code: data.code },
+          select: { id: true },
+        });
+        if (dup) fail('A color with this code already exists');
+      }
+
+      const color = await tx.color.update({
+        where: { id },
+        data: {
+          code: data.code,
+          nameEn: data.nameEn,
+          nameMm: data.nameMm,
+          hexCode: data.hexCode,
+        },
+      });
+
+      await logSystemEvent(tx, {
+        branchId: user.branchId,
+        actorUserId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'COLOR_UPDATED',
+        entityType: 'COLOR',
+        entityId: color.id,
+        summary: `Updated color ${color.code}`,
+      });
+    }, TX_OPTIONS);
+
+    revalidateStockViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatActionError(error) };
+  }
+}
+
+export async function deleteColor(colorId: string): Promise<ActionResult> {
+  const user = await requireOwner();
+  try {
+    assertOwner(user);
+    const id = z.string().uuid().parse(colorId);
+
+    await prisma.$transaction(async (tx) => {
+      const color = await tx.color.findUnique({
+        where: { id },
+        include: { _count: { select: { variants: true } } },
+      });
+      if (!color) fail('Color not found');
+      if (color.code === 'STD') fail('Default STD color cannot be deleted');
+      if (color._count.variants > 0) {
+        fail('Cannot delete a color that is used by product variants');
+      }
+
+      await tx.color.delete({ where: { id } });
+
+      await logSystemEvent(tx, {
+        branchId: user.branchId,
+        actorUserId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'COLOR_DELETED',
+        entityType: 'COLOR',
+        entityId: id,
+        summary: `Deleted color ${color.code} (${color.nameEn})`,
+      });
+    }, TX_OPTIONS);
+
+    revalidateStockViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatActionError(error) };
+  }
+}
+
+export async function deleteProduct(productId: string): Promise<ActionResult> {
+  const user = await requireOwner();
+  try {
+    assertOwner(user);
+    const id = z.string().uuid().parse(productId);
+
+    await prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUnique({
+        where: { id },
+        include: {
+          variants: { select: { id: true } },
+          _count: {
+            select: { splitTopSets: true, splitPantSets: true },
+          },
+        },
+      });
+      if (!product) fail('Product not found');
+      if (
+        product._count.splitTopSets > 0 ||
+        product._count.splitPantSets > 0
+      ) {
+        fail('Unlink this product from Coat One-Set split targets first');
+      }
+
+      const variantIds = product.variants.map((v) => v.id);
+      if (variantIds.length > 0) {
+        const [saleCount, poCount, returnCount, positiveStock] =
+          await Promise.all([
+            tx.saleItem.count({ where: { variantId: { in: variantIds } } }),
+            tx.purchaseOrderItem.count({
+              where: { variantId: { in: variantIds } },
+            }),
+            tx.saleReturn.count({
+              where: {
+                OR: [
+                  { returnedVariantId: { in: variantIds } },
+                  { replacementVariantId: { in: variantIds } },
+                ],
+              },
+            }),
+            tx.branchStock.count({
+              where: { variantId: { in: variantIds }, currentPcs: { gt: 0 } },
+            }),
+          ]);
+
+        if (saleCount > 0 || poCount > 0 || returnCount > 0) {
+          fail(
+            'Cannot delete a product with sales, purchase orders, or returns. Deactivate it instead.',
+          );
+        }
+        if (positiveStock > 0) {
+          await assertOpenPeriod(tx, user.branchId, getStoreTodayUtc());
+        }
+
+        await tx.stockMovement.deleteMany({
+          where: { variantId: { in: variantIds } },
+        });
+        await tx.branchStock.deleteMany({
+          where: { variantId: { in: variantIds } },
+        });
+        await tx.productVariant.deleteMany({
+          where: { id: { in: variantIds } },
+        });
+      }
+
+      await tx.product.delete({ where: { id } });
+
+      await logSystemEvent(tx, {
+        branchId: user.branchId,
+        actorUserId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'PRODUCT_DELETED',
+        entityType: 'PRODUCT',
+        entityId: id,
+        summary: `Deleted product ${product.nameEn} (${variantIds.length} variants)`,
+      });
+    }, TX_OPTIONS);
+
+    revalidateStockViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatActionError(error) };
+  }
+}
+
+export async function deleteVariant(variantId: string): Promise<ActionResult> {
+  const user = await requireOwner();
+  try {
+    assertOwner(user);
+    const id = z.string().uuid().parse(variantId);
+
+    await prisma.$transaction(async (tx) => {
+      const variant = await tx.productVariant.findUnique({
+        where: { id },
+        select: { id: true, itemCode: true },
+      });
+      if (!variant) fail('Variant not found');
+
+      const [saleCount, poCount, returnCount, positiveStock] =
+        await Promise.all([
+          tx.saleItem.count({ where: { variantId: id } }),
+          tx.purchaseOrderItem.count({ where: { variantId: id } }),
+          tx.saleReturn.count({
+            where: {
+              OR: [{ returnedVariantId: id }, { replacementVariantId: id }],
+            },
+          }),
+          tx.branchStock.count({
+            where: { variantId: id, currentPcs: { gt: 0 } },
+          }),
+        ]);
+
+      if (saleCount > 0 || poCount > 0 || returnCount > 0) {
+        fail(
+          'Cannot delete a variant with sales, purchase orders, or returns.',
+        );
+      }
+      if (positiveStock > 0) {
+        await assertOpenPeriod(tx, user.branchId, getStoreTodayUtc());
+      }
+
+      await tx.stockMovement.deleteMany({ where: { variantId: id } });
+      await tx.branchStock.deleteMany({ where: { variantId: id } });
+      await tx.productVariant.delete({ where: { id } });
+
+      await logSystemEvent(tx, {
+        branchId: user.branchId,
+        actorUserId: user.id,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: 'VARIANT_DELETED',
+        entityType: 'VARIANT',
+        entityId: id,
+        summary: `Deleted variant ${variant.itemCode}`,
+      });
+    }, TX_OPTIONS);
+
+    revalidateStockViews();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: formatActionError(error) };
+  }
+}
+
 export async function generateVariants(
   input: z.input<typeof variantSchema>,
 ): Promise<ActionResult<number>> {

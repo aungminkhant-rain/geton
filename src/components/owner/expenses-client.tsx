@@ -2,10 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { AlertTriangle, Pencil, Trash2 } from 'lucide-react';
 import {
   createExpenseCategory,
+  deleteExpense,
+  deleteExpenseCategory,
   recordExpense,
   toggleExpenseCategory,
+  updateExpense,
+  updateExpenseCategory,
 } from '@/actions/owner-finance.actions';
 import { NumberInput } from '@/components/shared/number-input';
 import { RefreshButton } from '@/components/shared/refresh-button';
@@ -32,7 +37,17 @@ const copy = {
     active: 'Active',
     inactive: 'Inactive',
     newCategoryTitle: 'New expense category',
+    editCategoryTitle: 'Edit expense category',
     recordExpenseTitle: 'Record expense',
+    editExpenseTitle: 'Edit expense',
+    edit: 'Edit',
+    delete: 'Delete',
+    deleting: 'Deleting…',
+    confirmDeleteTitle: 'Confirm permanent delete',
+    confirmDeleteExpense:
+      'Delete this expense entry? Account running balances will be recalculated automatically. Entries in locked accounting periods cannot be deleted.',
+    confirmDeleteCategory:
+      'Delete this expense category? Categories with recorded expenses cannot be deleted (deactivate instead).',
     nameEn: 'English name',
     nameMm: 'Myanmar name',
     amount: 'Amount',
@@ -59,7 +74,17 @@ const copy = {
     active: 'ဖွင့်ထား',
     inactive: 'ပိတ်ထား',
     newCategoryTitle: 'အသုံးစရိတ်အမျိုးအစားအသစ်',
+    editCategoryTitle: 'အသုံးစရိတ်အမျိုးအစားပြင်ရန်',
     recordExpenseTitle: 'အသုံးစရိတ်မှတ်တမ်းတင်ရန်',
+    editExpenseTitle: 'အသုံးစရိတ်ပြင်ရန်',
+    edit: 'ပြင်ရန်',
+    delete: 'ဖျက်မည်',
+    deleting: 'ဖျက်နေသည်…',
+    confirmDeleteTitle: 'အပြီးဖျက်ရန် အတည်ပြုပါ',
+    confirmDeleteExpense:
+      'ဤအသုံးစရိတ်မှတ်တမ်းကို ဖျက်မည်လား? အကောင့်လက်ကျန်ငွေကို အလိုအလျောက် ပြန်တွက်ပေးပါမည်။ ပိတ်ထားသော စာရင်းကာလအတွင်းရှိ မှတ်တမ်းများကို မဖျက်နိုင်ပါ။',
+    confirmDeleteCategory:
+      'ဤအသုံးစရိတ်အမျိုးအစားကို ဖျက်မည်လား? အသုံးစရိတ်မှတ်တမ်းရှိပြီးသော အမျိုးအစားများကို မဖျက်နိုင်ပါ (ပိတ်ထားနိုင်သည်)။',
     nameEn: 'အင်္ဂလိပ်အမည်',
     nameMm: 'မြန်မာအမည်',
     amount: 'ပမာဏ',
@@ -93,21 +118,36 @@ export default function ExpensesClient({ data, locale }: Props) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [newCategory, setNewCategory] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<
+    FinanceData['rows'][number] | null
+  >(null);
+  const [editingCategory, setEditingCategory] = useState<
+    FinanceData['categories'][number] | null
+  >(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    kind: 'expense' | 'category';
+    id: string;
+    label: string;
+    description: string;
+  } | null>(null);
   const [error, setError] = useState('');
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
-    if (!open && !newCategory) return;
+    if (!open && !newCategory && !confirmDelete) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !lock.current) {
         setOpen(false);
         setNewCategory(false);
+        setEditingExpense(null);
+        setEditingCategory(null);
+        setConfirmDelete(null);
         setError('');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, newCategory]);
+  }, [open, newCategory, confirmDelete]);
 
   const expenses = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -140,22 +180,30 @@ export default function ExpensesClient({ data, locale }: Props) {
     if (lock.current) return;
     lock.current = true;
     setError('');
-    const action = recordExpense({
+    const payload = {
       entryDate: new Date(String(v.get('date'))),
       expenseCategoryId: String(v.get('category')),
       account: String(v.get('account')) as 'CASH' | 'KBZPAY' | 'AYAPAY',
       amount: Number(v.get('amount')),
       subject: String(v.get('subject')),
-    });
+    };
+    const action = editingExpense
+      ? updateExpense({ entryId: editingExpense.id, ...payload })
+      : recordExpense(payload);
     startTransition(() => {
       void action
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setOpen(false);
+          setEditingExpense(null);
           router.refresh();
         })
         .catch((reason: unknown) => {
           setError(
-            reason instanceof Error ? reason.message : 'Unable to record expense',
+            reason instanceof Error ? reason.message : 'Unable to save expense',
           );
         })
         .finally(() => {
@@ -168,22 +216,35 @@ export default function ExpensesClient({ data, locale }: Props) {
     if (lock.current) return;
     lock.current = true;
     setError('');
-    const action = createExpenseCategory({
-      nameEn: String(v.get('nameEn')),
-      nameMm: String(v.get('nameMm')),
-      isOwnerDrawing: v.get('isOwnerDrawing') === 'on',
-    });
+    const action = editingCategory
+      ? updateExpenseCategory({
+          categoryId: editingCategory.id,
+          nameEn: String(v.get('nameEn')),
+          nameMm: String(v.get('nameMm')),
+          isOwnerDrawing: v.get('isOwnerDrawing') === 'on',
+          isActive: v.get('isActive') === 'on',
+        })
+      : createExpenseCategory({
+          nameEn: String(v.get('nameEn')),
+          nameMm: String(v.get('nameMm')),
+          isOwnerDrawing: v.get('isOwnerDrawing') === 'on',
+        });
     startTransition(() => {
       void action
-        .then(() => {
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
           setNewCategory(false);
+          setEditingCategory(null);
           router.refresh();
         })
         .catch((reason: unknown) => {
           setError(
             reason instanceof Error
               ? reason.message
-              : 'Unable to create category',
+              : 'Unable to save category',
           );
         })
         .finally(() => {
@@ -198,7 +259,13 @@ export default function ExpensesClient({ data, locale }: Props) {
     setError('');
     startTransition(() => {
       void toggleExpenseCategory({ categoryId, isActive })
-        .then(() => router.refresh())
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+          router.refresh();
+        })
         .catch((reason: unknown) => {
           setError(
             reason instanceof Error
@@ -212,7 +279,41 @@ export default function ExpensesClient({ data, locale }: Props) {
     });
   };
 
+  const handleConfirmDelete = () => {
+    if (!confirmDelete || lock.current) return;
+    lock.current = true;
+    setError('');
+    const action =
+      confirmDelete.kind === 'expense'
+        ? deleteExpense(confirmDelete.id)
+        : deleteExpenseCategory(confirmDelete.id);
+    startTransition(() => {
+      void action
+        .then((res) => {
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+          setConfirmDelete(null);
+          router.refresh();
+        })
+        .catch((reason: unknown) => {
+          setError(
+            reason instanceof Error ? reason.message : 'Unable to delete',
+          );
+        })
+        .finally(() => {
+          lock.current = false;
+        });
+    });
+  };
+
   const activeCategories = data.categories.filter((c) => c.isActive);
+  const selectableCategories = editingExpense?.expenseCategoryId
+    ? data.categories.filter(
+        (c) => c.isActive || c.id === editingExpense.expenseCategoryId,
+      )
+    : activeCategories;
 
   return (
     <div className="space-y-5">
@@ -227,6 +328,7 @@ export default function ExpensesClient({ data, locale }: Props) {
             type="button"
             onClick={() => {
               setError('');
+              setEditingCategory(null);
               setNewCategory(true);
             }}
             className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm hover:bg-surface"
@@ -238,6 +340,7 @@ export default function ExpensesClient({ data, locale }: Props) {
             disabled={activeCategories.length === 0}
             onClick={() => {
               setError('');
+              setEditingExpense(null);
               setOpen(true);
             }}
             className="min-h-11 rounded-md bg-primary px-4 text-sm text-white hover:bg-primary-hover disabled:opacity-60"
@@ -247,7 +350,7 @@ export default function ExpensesClient({ data, locale }: Props) {
         </div>
       </div>
 
-      {error && !open && !newCategory ? (
+      {error && !open && !newCategory && !confirmDelete ? (
         <p className="rounded-md bg-tint-rose px-3 py-2 text-sm text-error">
           {error}
         </p>
@@ -278,24 +381,63 @@ export default function ExpensesClient({ data, locale }: Props) {
         <p className="text-xs font-semibold text-steel">{t.categories}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {data.categories.map((cat) => (
-            <button
+            <div
               key={cat.id}
-              type="button"
-              disabled={pending}
-              onClick={() => handleToggleCategory(cat.id, !cat.isActive)}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs ${
+              className={`inline-flex min-h-9 items-center gap-1 rounded-md border pl-2.5 pr-1 text-xs ${
                 cat.isActive
-                  ? 'border-hairline bg-surface-soft text-charcoal hover:bg-surface'
-                  : 'border-hairline bg-canvas text-steel line-through opacity-70'
+                  ? 'border-hairline bg-surface-soft text-charcoal'
+                  : 'border-hairline bg-canvas text-steel opacity-75'
               }`}
             >
-              <span>{locale === 'mm' ? cat.nameMm : cat.nameEn}</span>
-              {cat.isOwnerDrawing ? (
-                <span className="rounded-sm bg-tint-cream px-1.5 py-0.5 text-[10px]">
-                  {t.ownerDrawing}
-                </span>
-              ) : null}
-            </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => handleToggleCategory(cat.id, !cat.isActive)}
+                className={`inline-flex items-center gap-1.5 py-1 pr-1 text-left hover:underline ${
+                  cat.isActive ? '' : 'line-through'
+                }`}
+                title={cat.isActive ? t.active : t.inactive}
+              >
+                <span>{locale === 'mm' ? cat.nameMm : cat.nameEn}</span>
+                {cat.isOwnerDrawing ? (
+                  <span className="rounded-sm bg-tint-cream px-1.5 py-0.5 text-[10px]">
+                    {t.ownerDrawing}
+                  </span>
+                ) : null}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  setError('');
+                  setEditingCategory(cat);
+                  setNewCategory(true);
+                }}
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-steel transition hover:bg-surface hover:text-ink"
+                title={t.edit}
+                aria-label={t.edit}
+              >
+                <Pencil size={12} />
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  setError('');
+                  setConfirmDelete({
+                    kind: 'category',
+                    id: cat.id,
+                    label: locale === 'mm' ? cat.nameMm : cat.nameEn,
+                    description: t.confirmDeleteCategory,
+                  });
+                }}
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-[#9b1c1c] transition hover:bg-tint-rose"
+                title={t.delete}
+                aria-label={t.delete}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
           ))}
         </div>
       </div>
@@ -358,9 +500,43 @@ export default function ExpensesClient({ data, locale }: Props) {
                 {new Date(row.date).toLocaleDateString()} · {row.account}
               </p>
             </div>
-            <p className="font-semibold tabular-nums text-[#9b1c1c]">
-              -{money(row.outAmount)}
-            </p>
+            <div className="flex items-center gap-3">
+              <p className="font-semibold tabular-nums text-[#9b1c1c]">
+                -{money(row.outAmount)}
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setEditingExpense(row);
+                    setOpen(true);
+                  }}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-hairline bg-canvas text-charcoal transition hover:bg-surface"
+                  title={t.edit}
+                  aria-label={t.edit}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setConfirmDelete({
+                      kind: 'expense',
+                      id: row.id,
+                      label: `${row.subject} (-${money(row.outAmount)})`,
+                      description: t.confirmDeleteExpense,
+                    });
+                  }}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-error/25 bg-canvas text-[#9b1c1c] transition hover:bg-tint-rose"
+                  title={t.delete}
+                  aria-label={t.delete}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
           </div>
         ))}
         {expenses.length === 0 && (
@@ -371,11 +547,22 @@ export default function ExpensesClient({ data, locale }: Props) {
       {(open || newCategory) && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/30 sm:items-center sm:p-4">
           <form
+            key={
+              newCategory
+                ? (editingCategory?.id ?? 'new-cat')
+                : (editingExpense?.id ?? 'new-exp')
+            }
             action={newCategory ? saveCategory : save}
             className="w-full max-w-lg space-y-3 rounded-t-xl bg-canvas p-5 sm:rounded-lg"
           >
             <h2 className="text-xl font-semibold">
-              {newCategory ? t.newCategoryTitle : t.recordExpenseTitle}
+              {newCategory
+                ? editingCategory
+                  ? t.editCategoryTitle
+                  : t.newCategoryTitle
+                : editingExpense
+                  ? t.editExpenseTitle
+                  : t.recordExpenseTitle}
             </h2>
             {newCategory ? (
               <>
@@ -383,6 +570,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                   name="nameEn"
                   required
                   maxLength={120}
+                  defaultValue={editingCategory?.nameEn ?? ''}
                   placeholder={t.nameEn}
                   className="h-11 w-full rounded-md border border-hairline-strong px-3"
                 />
@@ -390,6 +578,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                   name="nameMm"
                   required
                   maxLength={120}
+                  defaultValue={editingCategory?.nameMm ?? ''}
                   placeholder={t.nameMm}
                   className="h-11 w-full rounded-md border border-hairline-strong px-3"
                 />
@@ -397,6 +586,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                   <input
                     type="checkbox"
                     name="isOwnerDrawing"
+                    defaultChecked={editingCategory?.isOwnerDrawing ?? false}
                     className="h-4 w-4"
                   />
                   <span>
@@ -406,6 +596,17 @@ export default function ExpensesClient({ data, locale }: Props) {
                     </small>
                   </span>
                 </label>
+                {editingCategory && (
+                  <label className="flex min-h-10 items-center gap-2 text-sm text-charcoal">
+                    <input
+                      type="checkbox"
+                      name="isActive"
+                      defaultChecked={editingCategory.isActive}
+                      className="h-4 w-4"
+                    />
+                    <span>{t.active}</span>
+                  </label>
+                )}
               </>
             ) : (
               <>
@@ -413,15 +614,24 @@ export default function ExpensesClient({ data, locale }: Props) {
                   name="date"
                   type="date"
                   required
-                  defaultValue={todayLocalIso()}
+                  defaultValue={
+                    editingExpense
+                      ? editingExpense.date.slice(0, 10)
+                      : todayLocalIso()
+                  }
                   className="h-11 w-full rounded-md border border-hairline-strong px-3"
                 />
                 <select
                   name="category"
                   required
+                  defaultValue={
+                    editingExpense?.expenseCategoryId ??
+                    selectableCategories[0]?.id ??
+                    ''
+                  }
                   className="h-11 w-full rounded-md border border-hairline-strong px-3"
                 >
-                  {activeCategories.map((c) => (
+                  {selectableCategories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {locale === 'mm' ? c.nameMm : c.nameEn}
                     </option>
@@ -429,6 +639,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                 </select>
                 <select
                   name="account"
+                  defaultValue={editingExpense?.account ?? 'CASH'}
                   className="h-11 w-full rounded-md border border-hairline-strong px-3"
                 >
                   <option value="CASH">Cash</option>
@@ -440,6 +651,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                   min="1"
                   step="any"
                   required
+                  defaultValue={editingExpense?.outAmount ?? ''}
                   placeholder={t.amount}
                   className="h-11 w-full rounded-md border border-hairline-strong px-3 tabular-nums"
                 />
@@ -447,6 +659,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                   name="subject"
                   required
                   maxLength={240}
+                  defaultValue={editingExpense?.subject ?? ''}
                   placeholder={t.subject}
                   className="h-11 w-full rounded-md border border-hairline-strong px-3"
                 />
@@ -459,6 +672,8 @@ export default function ExpensesClient({ data, locale }: Props) {
                 onClick={() => {
                   setOpen(false);
                   setNewCategory(false);
+                  setEditingExpense(null);
+                  setEditingCategory(null);
                   setError('');
                 }}
                 className="min-h-11 flex-1 rounded-md border border-hairline-strong"
@@ -474,6 +689,51 @@ export default function ExpensesClient({ data, locale }: Props) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-primary/40 sm:items-center sm:p-4">
+          <div className="w-full max-w-md space-y-4 rounded-t-xl border border-hairline bg-canvas p-5 shadow-xl sm:rounded-lg">
+            <h2 className="text-lg font-semibold text-primary">
+              {t.confirmDeleteTitle}
+            </h2>
+            <div className="flex items-start gap-3 rounded-lg border border-error/25 bg-tint-rose/60 p-3.5 text-[#9b1c1c]">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              <div className="min-w-0 text-sm">
+                <p className="font-semibold">{confirmDelete.label}</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#7f1d1d]">
+                  {confirmDelete.description}
+                </p>
+              </div>
+            </div>
+            {error ? (
+              <p className="rounded-md border border-error/30 bg-tint-rose px-3 py-2 text-xs font-medium text-[#9b1c1c]">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDelete(null);
+                  setError('');
+                }}
+                className="min-h-11 rounded-md border border-hairline-strong px-4 text-sm font-medium text-charcoal hover:bg-surface"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={handleConfirmDelete}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-error px-5 text-sm font-medium text-white transition hover:bg-[#c92a2a] disabled:opacity-60"
+              >
+                <Trash2 size={15} />
+                {pending ? t.deleting : t.delete}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -8,6 +8,8 @@ const intl = createMiddleware({
   localePrefix: 'always',
 });
 
+const TOKEN_REFRESH_BUFFER_SECONDS = 300; // Refresh token only when <5 min left
+
 function extractLocale(pathname: string): 'en' | 'mm' {
   return pathname.startsWith('/mm') ? 'mm' : 'en';
 }
@@ -31,8 +33,6 @@ export default async function middleware(request: NextRequest) {
     return response;
   }
 
-  // Refresh the Supabase auth session on every request so expired access tokens
-  // stay valid across Server Components (which cannot write cookies directly).
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),
@@ -53,15 +53,18 @@ export default async function middleware(request: NextRequest) {
     },
   });
 
+  // Fast local cookie read (0ms, no network round-trip).
+  // Protected layouts, pages, and Server Actions still verify the JWT
+  // server-side via `supabase.auth.getUser()` inside `requireUser()`.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
   if (isLogin) {
     return response;
   }
 
-  if (!user) {
+  if (!session) {
     const loginUrl = new URL(`/${locale}/login`, request.url);
     const search = request.nextUrl.search;
     loginUrl.searchParams.set('next', `${pathname}${search}`);
@@ -70,6 +73,26 @@ export default async function middleware(request: NextRequest) {
       redirectResponse.cookies.set(cookie);
     }
     return redirectResponse;
+  }
+
+  // Only perform a remote refresh round-trip in middleware if the access token
+  // is expired or expiring soon.
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const expiresAt = session.expires_at ?? 0;
+  if (expiresAt - nowSeconds < TOKEN_REFRESH_BUFFER_SECONDS) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      const loginUrl = new URL(`/${locale}/login`, request.url);
+      const search = request.nextUrl.search;
+      loginUrl.searchParams.set('next', `${pathname}${search}`);
+      const redirectResponse = NextResponse.redirect(loginUrl);
+      for (const cookie of response.cookies.getAll()) {
+        redirectResponse.cookies.set(cookie);
+      }
+      return redirectResponse;
+    }
   }
 
   return response;

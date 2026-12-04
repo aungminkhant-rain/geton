@@ -27,6 +27,7 @@ import {
   generateVariants,
   getMovements,
   updateProduct,
+  type ActionResult,
 } from '@/actions/stock.actions';
 import { cleanNumericInput } from '@/lib/number-input';
 import type { StockData, StockRow } from '@/lib/stock-data';
@@ -315,14 +316,21 @@ export function StockClient({ data, locale }: Props) {
     [data.rows, query, category, color, size, status],
   );
 
-  const run = (operation: Promise<unknown>, success = t.confirm) => {
+  const run = (
+    operation: Promise<ActionResult<unknown>>,
+    success = t.confirm,
+  ) => {
     if (lock.current) return;
     lock.current = true;
     startTransition(() => {
       setError('');
       setMessage('');
       operation
-        .then(() => {
+        .then((result) => {
+          if (!result.ok) {
+            setError(result.error);
+            return;
+          }
           setMessage(success);
           setModal(null);
           router.refresh();

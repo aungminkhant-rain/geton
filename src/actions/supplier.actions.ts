@@ -60,6 +60,8 @@ const paymentSchema = z.object({
   note: z.string().trim().max(240).optional(),
 });
 
+const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 } as const;
+
 function fail(message: string): never {
   throw new Error(message);
 }
@@ -307,7 +309,7 @@ export async function createPurchaseOrder(
           balanceDue: balance.toString(),
         },
       });
-    }),
+    }, TX_OPTIONS),
   );
 
   revalidateSupplierViews();

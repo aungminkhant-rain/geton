@@ -261,107 +261,152 @@ export async function calculateClosingSummary(
   branchId: string,
   start: Date,
   end: Date,
+  options?: { sequential?: boolean },
 ): Promise<ClosingSummary> {
-  const sales = await db.sale.findMany({
-    where: {
-      branchId,
-      saleDate: { gte: start, lte: end },
-      deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
-    },
-    include: { items: true },
-  });
-
-  const returns = await db.saleReturn.findMany({
-    where: {
-      branchId,
-      returnDate: { gte: start, lte: end },
-      originalSale: {
+  const fetchSales = () =>
+    db.sale.findMany({
+      where: {
+        branchId,
+        saleDate: { gte: start, lte: end },
         deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
       },
-    },
-    select: {
-      id: true,
-      returnType: true,
-      priceDifference: true,
-      refundAmount: true,
-      returnItems: true,
-      returnedVariantId: true,
-      returnedPcs: true,
-      replacementVariantId: true,
-      replacementPcs: true,
-      originalSale: {
-        select: { items: { select: { variantId: true, costSnapshot: true } } },
+      select: {
+        grandTotal: true,
+        deliveryFee: true,
+        items: { select: { variantId: true, costSnapshot: true, pcs: true } },
       },
-    },
-  });
+    });
+
+  const fetchReturns = () =>
+    db.saleReturn.findMany({
+      where: {
+        branchId,
+        returnDate: { gte: start, lte: end },
+        originalSale: {
+          deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
+        },
+      },
+      select: {
+        id: true,
+        returnType: true,
+        priceDifference: true,
+        refundAmount: true,
+        returnItems: true,
+        returnedVariantId: true,
+        returnedPcs: true,
+        replacementVariantId: true,
+        replacementPcs: true,
+        originalSale: {
+          select: { items: { select: { variantId: true, costSnapshot: true } } },
+        },
+      },
+    });
+
+  const fetchStocks = () =>
+    db.branchStock.findMany({
+      where: { branchId },
+      select: { currentPcs: true, avgUnitCost: true },
+    });
+
+  const fetchExpenses = () =>
+    db.paymentLedger.findMany({
+      where: {
+        branchId,
+        entryDate: { gte: start, lte: end },
+        sourceType: LedgerSource.EXPENSE,
+        OR: [
+          { expenseCategoryId: null },
+          { expenseCategory: { isOwnerDrawing: false } },
+        ],
+      },
+      select: { outAmount: true },
+    });
+
+  const fetchAccount = (account: 'KBZPAY' | 'AYAPAY' | 'CASH') =>
+    db.paymentLedger.findFirst({
+      where: { branchId, account, entryDate: { lte: end } },
+      orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { runningBalance: true },
+    });
+
+  const fetchReceivables = () =>
+    db.sale.aggregate({
+      where: {
+        branchId,
+        saleDate: { gte: start, lte: end },
+        balanceDue: { gt: 0 },
+        deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
+      },
+      _count: true,
+      _sum: { balanceDue: true },
+    });
+
+  const fetchPayables = () =>
+    db.purchaseOrder.aggregate({
+      where: {
+        branchId,
+        poDate: { gte: start, lte: end },
+        balanceDue: { gt: 0 },
+      },
+      _count: true,
+      _sum: { balanceDue: true },
+    });
+
+  const fetchPrevious = () =>
+    db.accountingPeriod.findFirst({
+      where: {
+        branchId,
+        periodType: PeriodType.MONTHLY,
+        status: PeriodStatus.LOCKED,
+        endDate: { lt: start },
+      },
+      orderBy: { endDate: 'desc' },
+      select: { closingStockValue: true },
+    });
+
+  const [
+    sales,
+    returns,
+    stocks,
+    expenseRows,
+    kbz,
+    aya,
+    cash,
+    receivables,
+    payables,
+    previous,
+  ] = options?.sequential
+    ? [
+        // Interactive Prisma transactions share a single connection.
+        await fetchSales(),
+        await fetchReturns(),
+        await fetchStocks(),
+        await fetchExpenses(),
+        await fetchAccount('KBZPAY'),
+        await fetchAccount('AYAPAY'),
+        await fetchAccount('CASH'),
+        await fetchReceivables(),
+        await fetchPayables(),
+        await fetchPrevious(),
+      ]
+    : await Promise.all([
+        fetchSales(),
+        fetchReturns(),
+        fetchStocks(),
+        fetchExpenses(),
+        fetchAccount('KBZPAY'),
+        fetchAccount('AYAPAY'),
+        fetchAccount('CASH'),
+        fetchReceivables(),
+        fetchPayables(),
+        fetchPrevious(),
+      ]);
 
   const exchangeCosts = await resolveExchangeReplacementCosts(
     db,
     branchId,
     returns,
   );
-
-  // Sequential queries keep the helper safe inside Prisma interactive transactions.
-  const stocks = await db.branchStock.findMany({
-    where: { branchId },
-    select: { currentPcs: true, avgUnitCost: true },
-  });
-  const expenseRows = await db.paymentLedger.findMany({
-    where: {
-      branchId,
-      entryDate: { gte: start, lte: end },
-      sourceType: LedgerSource.EXPENSE,
-      OR: [
-        { expenseCategoryId: null },
-        { expenseCategory: { isOwnerDrawing: false } },
-      ],
-    },
-    select: { outAmount: true },
-  });
-  const kbz = await db.paymentLedger.findFirst({
-    where: { branchId, account: 'KBZPAY', entryDate: { lte: end } },
-    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-    select: { runningBalance: true },
-  });
-  const aya = await db.paymentLedger.findFirst({
-    where: { branchId, account: 'AYAPAY', entryDate: { lte: end } },
-    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-    select: { runningBalance: true },
-  });
-  const cash = await db.paymentLedger.findFirst({
-    where: { branchId, account: 'CASH', entryDate: { lte: end } },
-    orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-    select: { runningBalance: true },
-  });
-  const receivables = await db.sale.aggregate({
-    where: {
-      branchId,
-      saleDate: { gte: start, lte: end },
-      balanceDue: { gt: 0 },
-      deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
-    },
-    _count: true,
-    _sum: { balanceDue: true },
-  });
-  const payables = await db.purchaseOrder.aggregate({
-    where: {
-      branchId,
-      poDate: { gte: start, lte: end },
-      balanceDue: { gt: 0 },
-    },
-    _count: true,
-    _sum: { balanceDue: true },
-  });
-  const previous = await db.accountingPeriod.findFirst({
-    where: {
-      branchId,
-      periodType: PeriodType.MONTHLY,
-      status: PeriodStatus.LOCKED,
-      endDate: { lt: start },
-    },
-    orderBy: { endDate: 'desc' },
-    select: { closingStockValue: true },
-  });
 
   const closingStock = stocks.reduce(
     (sum, row) => sum.add(stockValuation(row.currentPcs, row.avgUnitCost)),

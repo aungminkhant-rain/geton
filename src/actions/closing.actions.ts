@@ -87,7 +87,9 @@ export async function closeMonthlyPeriod(
       );
     }
 
-    const summary = await calculateClosingSummary(tx, user.branchId, start, end);
+    const summary = await calculateClosingSummary(tx, user.branchId, start, end, {
+      sequential: true,
+    });
 
     const payload = {
       status: PeriodStatus.LOCKED,
@@ -147,7 +149,7 @@ export async function closeMonthlyPeriod(
         endingCashBalance: summary.cash.toString(),
       },
     });
-  });
+  }, { maxWait: 10_000, timeout: 20_000 });
 
   revalidateClosingViews();
 }

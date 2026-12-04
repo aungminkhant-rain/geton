@@ -99,6 +99,8 @@ const saleReturnSchema = z.object({
   reason: z.string().trim().min(1).max(500),
 });
 
+const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 } as const;
+
 function fail(message: string): never {
   throw new Error(message);
 }
@@ -314,19 +316,19 @@ export async function checkoutSale(
           where: { id: stock.id },
           data: { currentPcs: { decrement: item.pcs } },
         });
-        await tx.stockMovement.create({
-          data: {
-            branchId: user.branchId,
-            variantId: item.variantId,
-            movementType: MovementType.SALE,
-            qtyChange: -item.pcs,
-            unitCost: item.costSnapshot,
-            referenceType: 'SALE',
-            referenceId: sale.id,
-            createdById: user.id,
-          },
-        });
       }
+      await tx.stockMovement.createMany({
+        data: itemData.map((item) => ({
+          branchId: user.branchId,
+          variantId: item.variantId,
+          movementType: MovementType.SALE,
+          qtyChange: -item.pcs,
+          unitCost: item.costSnapshot,
+          referenceType: 'SALE',
+          referenceId: sale.id,
+          createdById: user.id,
+        })),
+      });
 
       for (const [method, amount] of paymentTotalsByMethod) {
         await tx.salePayment.create({
@@ -370,7 +372,7 @@ export async function checkoutSale(
       });
 
       return { saleId: sale.id, invoiceNo };
-    }),
+    }, TX_OPTIONS),
   );
 
   revalidateSalesViews();
@@ -536,7 +538,7 @@ export async function splitCoatSet(
         pantVariantId: pantStock.variantId,
       },
     });
-  });
+  }, TX_OPTIONS);
 
   revalidateSalesViews();
 }
@@ -643,7 +645,7 @@ export async function updateDeliveryStatus(
       summary: `Updated ${sale.invoiceNo} to ${data.status}`,
       metadata: { status: data.status },
     });
-  });
+  }, TX_OPTIONS);
 
   revalidateSalesViews();
 }
@@ -735,7 +737,7 @@ export async function recordSalePayment(
         remainingBalance: balanceDue.toString(),
       },
     });
-  });
+  }, TX_OPTIONS);
 
   revalidateSalesViews();
 }
@@ -1026,7 +1028,7 @@ export async function processSaleReturn(
         refundAmount: refundAmount.toString(),
       },
     });
-  });
+  }, TX_OPTIONS);
 
   revalidateSalesViews();
 }

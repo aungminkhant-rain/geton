@@ -1,8 +1,20 @@
 import 'server-only';
-import { DeliveryStatus, PeriodStatus, PeriodType, Prisma, ReturnType } from '@prisma/client';
+import {
+  DeliveryStatus,
+  LedgerSource,
+  PeriodStatus,
+  PeriodType,
+  Prisma,
+  ReturnType,
+} from '@prisma/client';
 import { assertOwner, requireOwner } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { calculateClosingSummary, money, zero } from '@/lib/closing';
+import {
+  financialTotals,
+  money,
+  resolveExchangeReplacementCosts,
+  zero,
+} from '@/lib/closing';
 import { getStoreTodayUtc } from '@/lib/ledger';
 
 export type DashboardPeriod = 'today' | 'week' | 'month' | 'year';
@@ -113,89 +125,179 @@ export async function getDashboardData(
   const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
   const monthEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0));
 
-  const [summary, sales, returns, payments, stocks, openOrders, receivables, payables, monthPeriod, audit] =
-    await Promise.all([
-      calculateClosingSummary(prisma, user.branchId, start, end),
-      prisma.sale.findMany({
-        where: {
-          branchId: user.branchId,
-          saleDate: { gte: start, lte: end },
+  const [
+    sales,
+    returns,
+    expenseRows,
+    kbzRow,
+    ayaRow,
+    cashRow,
+    payments,
+    stocks,
+    openOrders,
+    receivables,
+    payables,
+    monthPeriod,
+    audit,
+  ] = await Promise.all([
+    prisma.sale.findMany({
+      where: {
+        branchId: user.branchId,
+        saleDate: { gte: start, lte: end },
+        deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
+      },
+      select: {
+        invoiceNo: true,
+        saleDate: true,
+        grandTotal: true,
+        deliveryFee: true,
+        paymentStatus: true,
+        channel: true,
+        netProfit: true,
+        items: { select: { variantId: true, costSnapshot: true, pcs: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.saleReturn.findMany({
+      where: {
+        branchId: user.branchId,
+        returnDate: { gte: start, lte: end },
+        originalSale: {
           deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
         },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.saleReturn.findMany({
-        where: {
+      },
+      select: {
+        id: true,
+        returnDate: true,
+        returnType: true,
+        priceDifference: true,
+        refundAmount: true,
+        returnItems: true,
+        returnedVariantId: true,
+        returnedPcs: true,
+        replacementVariantId: true,
+        replacementPcs: true,
+        originalSale: {
+          select: { items: { select: { variantId: true, costSnapshot: true } } },
+        },
+      },
+    }),
+    prisma.paymentLedger.findMany({
+      where: {
+        branchId: user.branchId,
+        entryDate: { gte: start, lte: end },
+        sourceType: LedgerSource.EXPENSE,
+        OR: [
+          { expenseCategoryId: null },
+          { expenseCategory: { isOwnerDrawing: false } },
+        ],
+      },
+      select: { outAmount: true },
+    }),
+    prisma.paymentLedger.findFirst({
+      where: { branchId: user.branchId, account: 'KBZPAY', entryDate: { lte: end } },
+      orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { runningBalance: true },
+    }),
+    prisma.paymentLedger.findFirst({
+      where: { branchId: user.branchId, account: 'AYAPAY', entryDate: { lte: end } },
+      orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { runningBalance: true },
+    }),
+    prisma.paymentLedger.findFirst({
+      where: { branchId: user.branchId, account: 'CASH', entryDate: { lte: end } },
+      orderBy: [{ entryDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { runningBalance: true },
+    }),
+    prisma.salePayment.findMany({
+      where: {
+        paymentDate: { gte: start, lte: end },
+        sale: {
           branchId: user.branchId,
-          returnDate: { gte: start, lte: end },
-          originalSale: {
-            deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
-          },
-        },
-        select: {
-          returnDate: true,
-          returnType: true,
-          priceDifference: true,
-          refundAmount: true,
-        },
-      }),
-      prisma.salePayment.findMany({
-        where: {
-          paymentDate: { gte: start, lte: end },
-          sale: {
-            branchId: user.branchId,
-            deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
-          },
-        },
-        select: { method: true, amount: true },
-      }),
-      prisma.branchStock.findMany({
-        where: { branchId: user.branchId },
-        include: { variant: { include: { product: true, color: true } } },
-      }),
-      prisma.sale.count({
-        where: {
-          branchId: user.branchId,
-          channel: 'ONLINE',
-          deliveryStatus: { in: [DeliveryStatus.PENDING, DeliveryStatus.SHIPPED] },
-        },
-      }),
-      prisma.sale.aggregate({
-        where: {
-          branchId: user.branchId,
-          balanceDue: { gt: 0 },
           deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
         },
-        _sum: { balanceDue: true },
-      }),
-      prisma.purchaseOrder.aggregate({
-        where: { branchId: user.branchId, balanceDue: { gt: 0 } },
-        _count: true,
-        _sum: { balanceDue: true },
-      }),
-      prisma.accountingPeriod.findFirst({
-        where: {
-          branchId: user.branchId,
-          periodType: PeriodType.MONTHLY,
-          status: PeriodStatus.LOCKED,
-          startDate: monthStart,
-          endDate: monthEnd,
+      },
+      select: { method: true, amount: true },
+    }),
+    prisma.branchStock.findMany({
+      where: { branchId: user.branchId },
+      select: {
+        currentPcs: true,
+        avgUnitCost: true,
+        variant: {
+          select: {
+            itemCode: true,
+            size: true,
+            isActive: true,
+            product: { select: { nameEn: true, nameMm: true, isActive: true } },
+            color: { select: { code: true } },
+          },
         },
-        select: { id: true },
-      }),
-      prisma.auditLog.findMany({
-        where: { branchId: user.branchId },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: {
-          id: true,
-          actorName: true,
-          action: true,
-          summary: true,
-          createdAt: true,
-        },
-      }),
-    ]);
+      },
+    }),
+    prisma.sale.count({
+      where: {
+        branchId: user.branchId,
+        channel: 'ONLINE',
+        deliveryStatus: { in: [DeliveryStatus.PENDING, DeliveryStatus.SHIPPED] },
+      },
+    }),
+    prisma.sale.aggregate({
+      where: {
+        branchId: user.branchId,
+        balanceDue: { gt: 0 },
+        deliveryStatus: { not: DeliveryStatus.CANCELLED_RETURNED },
+      },
+      _sum: { balanceDue: true },
+    }),
+    prisma.purchaseOrder.aggregate({
+      where: { branchId: user.branchId, balanceDue: { gt: 0 } },
+      _count: true,
+      _sum: { balanceDue: true },
+    }),
+    prisma.accountingPeriod.findFirst({
+      where: {
+        branchId: user.branchId,
+        periodType: PeriodType.MONTHLY,
+        status: PeriodStatus.LOCKED,
+        startDate: monthStart,
+        endDate: monthEnd,
+      },
+      select: { id: true },
+    }),
+    prisma.auditLog.findMany({
+      where: { branchId: user.branchId },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: {
+        id: true,
+        actorName: true,
+        action: true,
+        summary: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+
+  const exchangeCosts = await resolveExchangeReplacementCosts(
+    prisma,
+    user.branchId,
+    returns,
+  );
+  const totals = financialTotals(
+    sales,
+    returns.map((row) => ({
+      ...row,
+      replacementCost: exchangeCosts.get(row.id) ?? zero(),
+    })),
+    expenseRows,
+  );
+  const summary = {
+    ...totals,
+    kbz: kbzRow?.runningBalance ?? zero(),
+    aya: ayaRow?.runningBalance ?? zero(),
+    cash: cashRow?.runningBalance ?? zero(),
+  };
 
   const netForRange = (rangeStart: Date, rangeEnd: Date): Prisma.Decimal => {
     const gross = sales

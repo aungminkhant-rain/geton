@@ -22,6 +22,7 @@ import { checkoutSale, deleteSale, splitCoatSet } from '@/actions/sales.actions'
 import { RefreshButton } from '@/components/shared/refresh-button';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
 import { cleanNumericInput } from '@/lib/number-input';
+import { formatDateOnly, formatDateTime } from '@/lib/format';
 import type { PosData, PosSale, PosVariant } from '@/lib/pos-data';
 
 type Props = { data: PosData; locale: 'en' | 'mm' };
@@ -1570,7 +1571,7 @@ function RecentSales({
               <div className="min-w-0">
                 <p className="truncate font-mono text-xs">{sale.invoiceNo}</p>
                 <p className="mt-1 text-sm">
-                  {new Date(sale.saleDate).toLocaleString()} · {sale.items} {t.items} · {sale.pcs} {t.pcs}
+                  {formatDateOnly(sale.saleDate)} · {sale.items} {t.items} · {sale.pcs} {t.pcs}
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -1677,7 +1678,7 @@ function ReceiptModal({
         <p className="mt-2 text-center text-[11px]">
           {t.invoice}: {sale.invoiceNo}
           <br />
-          {new Date(sale.saleDate).toLocaleString(locale === 'mm' ? 'en-GB' : 'en-US')}
+          {formatDateTime(sale.saleDate)}
           <br />
           {t.cashier}: {cashier}
         </p>

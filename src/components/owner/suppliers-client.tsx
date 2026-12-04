@@ -13,6 +13,7 @@ import {
 import { NumberInput } from '@/components/shared/number-input';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import type { SupplierData } from '@/lib/supplier-data';
+import { formatDateOnly } from '@/lib/format';
 
 type Props = { data: SupplierData; locale: 'en' | 'mm' };
 type Line = { variantId: string; pcs: string; unitCost: string };
@@ -446,7 +447,7 @@ export default function SuppliersClient({ data, locale }: Props) {
                   <p className="font-mono text-xs">{row.poNo}</p>
                   <p className="mt-1 text-sm font-medium">{row.supplierName}</p>
                   <p className="text-xs text-steel">
-                    {new Date(row.date).toLocaleDateString()} ·{' '}
+                    {formatDateOnly(row.date)} ·{' '}
                     {row.items.reduce((sum, item) => sum + item.pcs, 0)} pcs
                   </p>
                 </div>
@@ -625,7 +626,7 @@ export default function SuppliersClient({ data, locale }: Props) {
                   >
                     <span className="text-steel">
                       {payment.method} ·{' '}
-                      {new Date(payment.date).toLocaleDateString()}
+                      {formatDateOnly(payment.date)}
                       {payment.note ? ` · ${payment.note}` : ''}
                     </span>
                     <span className="tabular-nums">{money(payment.amount)}</span>

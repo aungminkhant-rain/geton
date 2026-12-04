@@ -261,8 +261,8 @@ export default function SaleReturnModal({ sale, variants, onClose, locale }: Pro
               {diff === 0
                 ? t.even
                 : diff > 0
-                  ? `${t.customerPays} ${diff.toLocaleString()} Ks`
-                  : `${t.shopRefunds} ${Math.abs(diff).toLocaleString()} Ks`}
+                  ? `${t.customerPays} ${diff.toLocaleString('en-US')} Ks`
+                  : `${t.shopRefunds} ${Math.abs(diff).toLocaleString('en-US')} Ks`}
             </p>
             {diff !== 0 ? (
               <select

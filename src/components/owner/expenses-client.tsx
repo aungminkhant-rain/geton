@@ -15,6 +15,7 @@ import {
 import { NumberInput } from '@/components/shared/number-input';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import type { FinanceData } from '@/lib/finance-data';
+import { formatDateOnly } from '@/lib/format';
 
 type Props = { data: FinanceData; locale: 'en' | 'mm' };
 
@@ -497,7 +498,7 @@ export default function ExpensesClient({ data, locale }: Props) {
                 ) : null}
               </div>
               <p className="mt-1 text-xs text-steel">
-                {new Date(row.date).toLocaleDateString()} · {row.account}
+                {formatDateOnly(row.date)} · {row.account}
               </p>
             </div>
             <div className="flex items-center gap-3">

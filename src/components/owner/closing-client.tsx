@@ -43,13 +43,14 @@ function formatPercent(numerator: string, denominator: string): string {
   return `${((Number(numerator) / base) * 100).toFixed(1)}%`;
 }
 
-function formatDate(iso: string | null, locale: Locale): string {
+function formatDate(iso: string | null, _locale: Locale): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString(locale === 'mm' ? 'en-GB' : 'en-US', {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
     year: 'numeric',
     month: 'short',
     day: '2-digit',
-  });
+  }).format(new Date(iso));
 }
 
 function periodLabel(row: ClosingPeriodRow): string {
@@ -59,9 +60,10 @@ function periodLabel(row: ClosingPeriodRow): string {
 }
 
 function monthShortName(month: number): string {
-  return new Date(Date.UTC(2020, month - 1, 1)).toLocaleDateString('en-US', {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
     month: 'short',
-  });
+  }).format(new Date(Date.UTC(2020, month - 1, 1)));
 }
 
 function StatCard({

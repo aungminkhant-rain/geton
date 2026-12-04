@@ -25,12 +25,13 @@ function formatMoney(value: string): string {
   return `${number.toLocaleString('en-US', { maximumFractionDigits: 2 })} Ks`;
 }
 
-function formatDate(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleDateString(locale === 'mm' ? 'en-GB' : 'en-US', {
+function formatDate(iso: string, _locale: Locale): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
     year: 'numeric',
     month: 'short',
     day: '2-digit',
-  });
+  }).format(new Date(iso));
 }
 
 function toInputDate(iso: string): string {

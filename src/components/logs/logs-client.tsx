@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import type { AuditRow } from '@/lib/audit-data';
+import { formatDateTime } from '@/lib/format';
 
 type Props = { rows: AuditRow[]; locale: 'en' | 'mm' };
 
@@ -129,7 +130,7 @@ export function LogsClient({ rows, locale }: Props) {
               {filtered.map((row) => (
                 <tr key={row.id} className="hover:bg-surface-soft">
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-steel">
-                    {new Date(row.createdAt).toLocaleString()}
+                    {formatDateTime(row.createdAt)}
                   </td>
                   <td className="px-4 py-3">
                     {row.actorName}
@@ -175,7 +176,7 @@ export function LogsClient({ rows, locale }: Props) {
                   {row.action}
                 </span>
                 <span className="text-xs text-steel">
-                  {new Date(row.createdAt).toLocaleString()}
+                  {formatDateTime(row.createdAt)}
                 </span>
               </div>
               <p className="mt-2 text-sm font-medium">{row.summary}</p>

@@ -36,6 +36,7 @@ import {
 } from '@/actions/stock.actions';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import { cleanNumericInput } from '@/lib/number-input';
+import { formatDateTime } from '@/lib/format';
 import type { StockData, StockRow } from '@/lib/stock-data';
 
 type Props = { data: StockData; locale: 'en' | 'mm' };
@@ -663,7 +664,7 @@ function Summary({ data, locale }: { data: StockData; locale: 'en' | 'mm' }) {
           </span>
         </div>
         <p className="mt-2 text-2xl font-semibold tabular-nums text-primary">
-          {data.summary.totalVariants.toLocaleString()}
+          {data.summary.totalVariants.toLocaleString('en-US')}
         </p>
       </div>
 
@@ -675,7 +676,7 @@ function Summary({ data, locale }: { data: StockData; locale: 'en' | 'mm' }) {
           </span>
         </div>
         <p className="mt-2 text-2xl font-semibold tabular-nums text-[#0e6b22]">
-          {data.summary.totalPieces.toLocaleString()}
+          {data.summary.totalPieces.toLocaleString('en-US')}
         </p>
       </div>
 
@@ -701,7 +702,7 @@ function Summary({ data, locale }: { data: StockData; locale: 'en' | 'mm' }) {
             hasLow ? 'text-[#793400]' : 'text-[#0e6b22]'
           }`}
         >
-          {data.summary.lowStock.toLocaleString()}
+          {data.summary.lowStock.toLocaleString('en-US')}
         </p>
       </div>
 
@@ -727,7 +728,7 @@ function Summary({ data, locale }: { data: StockData; locale: 'en' | 'mm' }) {
             hasOut ? 'text-[#9b1c1c]' : 'text-[#0e6b22]'
           }`}
         >
-          {data.summary.outOfStock.toLocaleString()}
+          {data.summary.outOfStock.toLocaleString('en-US')}
         </p>
       </div>
 
@@ -2179,7 +2180,7 @@ function HistoryModal({
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-steel">
-                {new Date(item.createdAt).toLocaleString()}
+                {formatDateTime(item.createdAt)}
                 {item.note ? ` · ${item.note}` : ''}
                 {item.unitCost ? ` · ${money(item.unitCost)}` : ''}
               </p>

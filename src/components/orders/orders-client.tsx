@@ -23,6 +23,7 @@ import {
 import { RefreshButton } from '@/components/shared/refresh-button';
 import SaleReturnModal from '@/components/shared/sale-return-modal';
 import { NumberInput } from '@/components/shared/number-input';
+import { formatDateOnly } from '@/lib/format';
 import type { OrderDto, OrdersData } from '@/lib/orders-data';
 
 type Props = { data: OrdersData; locale: 'en' | 'mm' };
@@ -741,7 +742,7 @@ export default function OrdersClient({ data, locale }: Props) {
                     className="mt-2 flex justify-between gap-3 text-sm"
                   >
                     <span className="min-w-0 truncate">
-                      {item.method} · {new Date(item.date).toLocaleDateString()}
+                      {item.method} · {formatDateOnly(item.date)}
                     </span>
                     <span className="shrink-0 tabular-nums">{money(item.amount)}</span>
                   </p>

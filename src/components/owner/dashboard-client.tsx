@@ -12,6 +12,7 @@ import {
 import { RefreshButton } from '@/components/shared/refresh-button';
 import type { DashboardData, DashboardPeriod } from '@/lib/dashboard-data';
 import { t, type Locale } from '@/lib/dictionary';
+import { formatDateShort, formatDateTimeShort } from '@/lib/format';
 
 type Props = { data: DashboardData; locale: Locale };
 
@@ -48,20 +49,12 @@ function formatPercent(numerator: string, denominator: string): string {
   return `${((Number(numerator) / base) * 100).toFixed(1)}%`;
 }
 
-function formatDate(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleDateString(locale === 'mm' ? 'en-GB' : 'en-US', {
-    month: 'short',
-    day: '2-digit',
-  });
+function formatDate(iso: string, _locale: Locale): string {
+  return formatDateShort(iso);
 }
 
-function formatDateTime(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleString(locale === 'mm' ? 'en-GB' : 'en-US', {
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function formatDateTime(iso: string, _locale: Locale): string {
+  return formatDateTimeShort(iso);
 }
 
 export default function DashboardClient({ data, locale }: Props) {

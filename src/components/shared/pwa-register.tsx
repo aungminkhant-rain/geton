@@ -20,11 +20,27 @@ export function PwaRegister({ locale }: { locale: 'en' | 'mm' }) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    // Register service worker (supported in Chrome, Edge, Android, and iOS 16.4+ Safari).
+    // Register service worker in production; unregister on localhost to prevent dev chunk caching.
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
-        .catch(() => undefined);
+      const isLocalhost =
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1';
+      if (isLocalhost) {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+          .catch(() => undefined);
+        if ('caches' in window) {
+          caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+            .catch(() => undefined);
+        }
+      } else {
+        navigator.serviceWorker
+          .register('/sw.js', { scope: '/' })
+          .catch(() => undefined);
+      }
     }
 
     // Check if already running as installed standalone PWA.

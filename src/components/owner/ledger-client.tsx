@@ -12,6 +12,7 @@ import {
 import { NumberInput } from '@/components/shared/number-input';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import type { FinanceData } from '@/lib/finance-data';
+import { formatDateOnly } from '@/lib/format';
 
 type Props = { data: FinanceData; locale: 'en' | 'mm' };
 
@@ -362,7 +363,7 @@ export default function LedgerClient({ data, locale }: Props) {
           >
             <div className="hidden grid-cols-[1fr_0.9fr_2fr_1fr_1fr_1fr_1fr_76px] items-center gap-3 md:grid">
               <span className="text-sm">
-                {new Date(row.date).toLocaleDateString()}
+                {formatDateOnly(row.date)}
               </span>
               <span className="text-sm">{row.account}</span>
               <span className="text-sm">{row.subject}</span>
@@ -414,7 +415,7 @@ export default function LedgerClient({ data, locale }: Props) {
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-ink">{row.subject}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-steel">
-                    <span>{new Date(row.date).toLocaleDateString()}</span>
+                    <span>{formatDateOnly(row.date)}</span>
                     <span>·</span>
                     <span className="font-medium text-charcoal">
                       {row.account}
